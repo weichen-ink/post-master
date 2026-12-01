@@ -20,20 +20,24 @@ export function renderTemplateUpdateSetting(parent: HTMLElement, plugin: PostMas
   };
   let shownTarget: string | null = null;
   let status: TemplateStatus = { kind: 'unconfigured' };
+  let refreshBtnEl: HTMLButtonElement | null = null;
 
   setting.addButton((button) => {
     button.buttonEl.addClass('pm-template-update');
+
     function show(result: TemplateStatus): void {
       status = result;
       description.empty();
       button.buttonEl.classList.remove('mod-cta');
       button.setDisabled(false).setButtonText(t('templateCheck'));
+      if (refreshBtnEl) refreshBtnEl.addClass('pm-hidden');
       switch (result.kind) {
         case 'available': {
           const values = { installed: result.installed, latest: result.latest.version };
           if (result.prUrl) {
             description.setText(t('templateReviewPending', values));
-            settingsLink(description.createDiv(), t('templateReview'), result.prUrl);
+            button.setButtonText(t('templateReview')).setCta();
+            if (refreshBtnEl) refreshBtnEl.removeClass('pm-hidden');
             break;
           }
           description.setText(t('templateAvailable', values));
@@ -62,15 +66,21 @@ export function renderTemplateUpdateSetting(parent: HTMLElement, plugin: PostMas
     async function check(force = false): Promise<void> {
       shownTarget = targetKey();
       button.setDisabled(true).setButtonText(t('templateChecking'));
+      if (refreshBtnEl) refreshBtnEl.disabled = true;
       description.setText(t('templateChecking'));
       const result = await plugin.templateUpdater.check(getTarget(), force);
+      if (refreshBtnEl) refreshBtnEl.disabled = false;
       show(shownTarget === targetKey() ? result : { kind: 'unconfigured' });
     }
 
     button.onClick(async () => {
       const target = getTarget();
       const available = status;
-      if (!target || targetKey() !== shownTarget || available.kind !== 'available' || available.prUrl) {
+      if (available.kind === 'available' && available.prUrl) {
+        window.open(available.prUrl, '_blank', 'noopener,noreferrer');
+        return;
+      }
+      if (!target || targetKey() !== shownTarget || available.kind !== 'available') {
         await check(true);
         return;
       }
@@ -88,6 +98,16 @@ export function renderTemplateUpdateSetting(parent: HTMLElement, plugin: PostMas
           ? t('templateConflict', { paths: error.paths.join(', ') })
           : t('templateUpdateFailed', { error: status.error }));
       }
+    });
+
+    setting.addButton((recheckBtn) => {
+      refreshBtnEl = recheckBtn.buttonEl;
+      recheckBtn.buttonEl.addClass('pm-hidden', 'pm-template-recheck');
+      recheckBtn.buttonEl.setAttribute('aria-label', t('templateCheck'));
+      recheckBtn.buttonEl.setAttribute('title', t('templateCheck'));
+      recheckBtn.setIcon('refresh-cw').onClick(async () => {
+        await check(true);
+      });
     });
 
     void check();

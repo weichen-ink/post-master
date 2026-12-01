@@ -2,7 +2,7 @@
 
 [简体中文](./README.md) · **English** · [Site Template](https://github.com/weichen-ink/post-master-template) · [Issues](https://github.com/weichen-ink/post-master/issues)
 
-> **Publish directly from Obsidian to your own website** — write, preview rich layouts, and ship without leaving your vault.
+> **A free, open-source alternative to Obsidian Publish** — zero monthly fees, full ownership of your repo and custom domain, with native layout previews and one-click publishing straight from your vault.
 
 ---
 
@@ -10,6 +10,7 @@
 
 | Audience | Pain Point | How Post Master Helps |
 | --- | --- | --- |
+| 💸 **Looking for a free Obsidian Publish alternative** | Paid monthly hosting and limited layout customization | **100% free & open source**: pair with [post-master-template](https://github.com/weichen-ink/post-master-template) to host free on Vercel, Cloudflare Pages, or GitHub Pages—with wikilinks, graph view, full-text search, custom domains, and mobile publishing |
 | ✍️ **Bloggers & digital gardeners** | Copying files, wrangling images, and running Git commands after every edit | One-click publishing inside Obsidian that pushes straight to your repo |
 | 🔒 **Privacy-conscious note-takers** | Private and public notes live in the same vault | **Strict opt-in**: only notes with `share: true` and their referenced attachments ever leave your device |
 | 🎨 **Layout-minded writers** | Writing custom layout blocks blindly without seeing how they’ll look | Native Live Preview & Reading View rendering that matches your live site |

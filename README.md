@@ -2,7 +2,7 @@
 
 **简体中文** · [English](./README.en.md) · [配套站点模板](https://github.com/weichen-ink/post-master-template) · [问题反馈](https://github.com/weichen-ink/post-master/issues)
 
-> **让 Obsidian 笔记直达你的个人网站** — 无需离开编辑器，一站完成笔记排版、预览与一键发布。
+> **Obsidian Publish 的免费开源替代方案** — 零月费，搭配 GitHub Pages / Vercel / Cloudflare Pages，让你在 Obsidian 内一站完成排版、预览与一键发布，彻底掌控自己的个人网站与自定义域名。
 
 ---
 
@@ -10,6 +10,7 @@
 
 | 场景 | 痛点 | 信使的解决方式 |
 | --- | --- | --- |
+| 💸 **想免费替代 Obsidian Publish 的用户** | 官方 Publish 按月收费，样式与功能扩展受限 | **永久免费开源**：配合 [post-master-template](https://github.com/weichen-ink/post-master-template) 免费托管到 Vercel / Cloudflare Pages / GitHub Pages，原生支持双链图谱、全文搜索、自定义域名与移动端发布 |
 | ✍️ **博客 / 数字花园作者** | 写完笔记还要切终端、复制图片、跑 Git 命令 | 在 Obsidian 内一键发布，自动推送并触发站点构建 |
 | 🔒 **重视隐私边界的写作者** | 知识库混放私人笔记与公开文章，担心误发布 | **白名单机制**：仅带 `share: true` 的笔记和其引用附件才会上传 |
 | 🎨 **追求所见即所得的排版控** | 写完分栏、相册、视频短代码看不到实际效果 | 编辑器实时预览与阅读视图原生渲染，与线上站点样式一致 |

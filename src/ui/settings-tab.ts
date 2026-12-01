@@ -88,7 +88,71 @@ export class PostMasterSettingTab extends PluginSettingTab {
     renderTemplateUpdateSetting(website, this.plugin);
 
     const ghCard = section('setSecGithub', '🛰️');
-    row(ghCard, '👤', 'setOwnerName', 'setOwnerDesc')
+    let ghExpanded = !this.plugin.syncEngine.hasGitHubConfig();
+    let ghSummaryDescEl: HTMLElement | null = null;
+    let ghBadgeEl: HTMLElement | null = null;
+    let ghToggleIconBtn: { setIcon: (icon: string) => unknown } | null = null;
+
+    const refreshGithubSummary = () => {
+      const { githubOwner, githubRepo, githubBranch, repoVerified } = this.plugin.settings;
+      const hasConfig = this.plugin.syncEngine.hasGitHubConfig();
+      if (ghSummaryDescEl) {
+        ghSummaryDescEl.setText(
+          hasConfig
+            ? `${githubOwner.trim()}/${githubRepo.trim()} · ${githubBranch.trim() || 'main'}`
+            : t('setGithubUnconfigured')
+        );
+      }
+      if (ghBadgeEl) {
+        ghBadgeEl.className = `pm-settings-gh-badge ${
+          hasConfig ? (repoVerified ? 'is-ok' : 'is-warn') : 'is-muted'
+        }`;
+        ghBadgeEl.setText(
+          hasConfig ? (repoVerified ? t('setGithubConnected') : t('setGithubNotVerified')) : t('setGithubNotVerified')
+        );
+        if (!hasConfig) ghBadgeEl.addClass('pm-hidden');
+        else ghBadgeEl.removeClass('pm-hidden');
+      }
+    };
+
+    const ghToggleRow = row(ghCard, '🛰️', 'setSecGithub');
+    ghSummaryDescEl = ghToggleRow.descEl;
+    ghToggleRow.settingEl.addClass('pm-settings-nav-item', 'pm-settings-collapse-toggle');
+    ghToggleRow.settingEl.setAttribute('role', 'button');
+    ghToggleRow.settingEl.setAttribute('tabindex', '0');
+    ghBadgeEl = ghToggleRow.controlEl.createSpan({ cls: 'pm-settings-gh-badge' });
+    ghToggleRow.addButton((btn) => {
+      ghToggleIconBtn = btn;
+      btn.buttonEl.addClass('pm-settings-site-entry');
+      btn.buttonEl.setAttribute('aria-label', t('setSecGithub'));
+      btn.setIcon(ghExpanded ? 'chevron-up' : 'chevron-down').onClick((evt) => {
+        evt?.stopPropagation?.();
+        toggleGithubBody();
+      });
+    });
+
+    const ghBody = ghCard.createDiv({
+      cls: ghExpanded ? 'pm-settings-subrows' : 'pm-settings-subrows pm-hidden',
+    });
+
+    const toggleGithubBody = () => {
+      ghExpanded = !ghExpanded;
+      if (ghExpanded) ghBody.removeClass('pm-hidden');
+      else ghBody.addClass('pm-hidden');
+      ghToggleIconBtn?.setIcon(ghExpanded ? 'chevron-up' : 'chevron-down');
+      ghToggleRow.settingEl.setAttribute('aria-expanded', String(ghExpanded));
+    };
+    ghToggleRow.settingEl.setAttribute('aria-expanded', String(ghExpanded));
+    ghToggleRow.settingEl.onclick = () => toggleGithubBody();
+    ghToggleRow.settingEl.onkeydown = (event) => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        toggleGithubBody();
+      }
+    };
+    refreshGithubSummary();
+
+    row(ghBody, '👤', 'setOwnerName', 'setOwnerDesc')
       .addText((txt) =>
         txt
           .setPlaceholder('your-username')
@@ -97,10 +161,11 @@ export class PostMasterSettingTab extends PluginSettingTab {
             this.plugin.settings.githubOwner = val.trim();
             this.plugin.settings.repoVerified = false;
             await this.plugin.saveSettings();
+            refreshGithubSummary();
           })
       );
 
-    const repo = row(ghCard, '📦', 'setRepoName')
+    const repo = row(ghBody, '📦', 'setRepoName')
       .addText((txt) =>
         txt
           .setPlaceholder('my-digital-garden')
@@ -109,6 +174,7 @@ export class PostMasterSettingTab extends PluginSettingTab {
             this.plugin.settings.githubRepo = val.trim();
             this.plugin.settings.repoVerified = false;
             await this.plugin.saveSettings();
+            refreshGithubSummary();
           })
       );
 
@@ -117,7 +183,7 @@ export class PostMasterSettingTab extends PluginSettingTab {
     settingsLink(repo.descEl, TEMPLATE_NAME, AUTHOR_GITHUB);
     repo.descEl.createSpan({ text: afterTemplate });
 
-    row(ghCard, '🌿', 'setBranchName', 'setBranchDesc')
+    row(ghBody, '🌿', 'setBranchName', 'setBranchDesc')
       .addText((txt) =>
         txt
           .setPlaceholder('main')
@@ -126,10 +192,11 @@ export class PostMasterSettingTab extends PluginSettingTab {
             this.plugin.settings.githubBranch = val.trim() || 'main';
             this.plugin.settings.repoVerified = false;
             await this.plugin.saveSettings();
+            refreshGithubSummary();
           })
       );
 
-    const token = row(ghCard, '🔑', 'setTokenName', 'setTokenDesc')
+    const token = row(ghBody, '🔑', 'setTokenName', 'setTokenDesc')
       .addText((txt) => {
         if (txt.inputEl) {
           txt.inputEl.type = 'password';
@@ -146,13 +213,14 @@ export class PostMasterSettingTab extends PluginSettingTab {
             }
             this.plugin.settings.repoVerified = false;
             await this.plugin.saveSettings();
+            refreshGithubSummary();
           });
       });
 
     token.descEl.createSpan({ text: ' ' });
     settingsLink(token.descEl, t('setTokenLink'), GITHUB_TOKEN_SETTINGS);
 
-    row(ghCard, '🔌', 'setTestConnName', 'setTestConnDesc')
+    row(ghBody, '🔌', 'setTestConnName', 'setTestConnDesc')
       .addButton((btn) =>
         btn
           .setButtonText(t('setTestConnBtn'))
@@ -169,6 +237,7 @@ export class PostMasterSettingTab extends PluginSettingTab {
               if (res.ok && res.canPush) {
                 this.plugin.settings.repoVerified = true;
                 await this.plugin.saveSettings();
+                refreshGithubSummary();
                 statusFeedback.addClass('is-ok');
                 const okMsg = t('setTestConnOk', {
                   repo: repoFull,
@@ -179,11 +248,13 @@ export class PostMasterSettingTab extends PluginSettingTab {
               } else if (res.ok && !res.canPush) {
                 this.plugin.settings.repoVerified = false;
                 await this.plugin.saveSettings();
+                refreshGithubSummary();
                 statusFeedback.addClass('is-warn');
                 statusFeedback.setText(t('setTestConnReadOnly', { repo: repoFull }));
               } else {
                 this.plugin.settings.repoVerified = false;
                 await this.plugin.saveSettings();
+                refreshGithubSummary();
                 statusFeedback.addClass('is-err');
                 statusFeedback.setText(t('setTestConnFail', { err: res.error || t('unknownError') }));
               }
@@ -194,13 +265,13 @@ export class PostMasterSettingTab extends PluginSettingTab {
       );
 
     if (!this.plugin.syncEngine.tokenManager.supportsSecretStorage()) {
-      ghCard.createDiv({
+      ghBody.createDiv({
         cls: 'pm-settings-hint is-warn',
         text: t('setTokenLegacyWarn'),
       });
     }
 
-    const statusFeedback = ghCard.createDiv({ cls: 'pm-settings-conn-status pm-hidden', attr: { role: 'status' } });
+    const statusFeedback = ghBody.createDiv({ cls: 'pm-settings-conn-status pm-hidden', attr: { role: 'status' } });
 
     if (__POST_MASTER_LOCAL_EXPORT__ && !Platform?.isMobile) {
       const localCard = section('setSecLocal', '📤');

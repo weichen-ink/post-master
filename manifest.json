@@ -1,9 +1,9 @@
 {
   "id": "post-master",
   "name": "Post Master",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "minAppVersion": "1.11.4",
-  "description": "Publish notes and their attachments to a digital garden on GitHub.",
+  "description": "Free, open-source publishing of your notes and attachments to a digital garden on GitHub, Vercel, or Cloudflare Pages.",
   "author": "Weichen (微尘)",
   "authorUrl": "https://weichen.ink/",
   "isDesktopOnly": false
