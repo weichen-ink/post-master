@@ -1,14 +1,14 @@
+import { demoCover, findSiteTemplate } from './paths.mjs';
 import assert from 'node:assert/strict';
 import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { createMockVault, loadCompiledPlugin, loadInternalTsModule } from '../tests/helpers/mock-obsidian.mjs';
 import { createSiteBuilder } from './build-site.mjs';
 import { archivePath, archivedNote, articlePath, demoSettings, seedVault, token } from './fixtures.mjs';
 import { createRemote } from './remote.mjs';
 
-const template = fileURLToPath(new URL('../../post-master-template/', import.meta.url));
 const buildSite = process.argv.includes('--build');
+const template = buildSite ? findSiteTemplate() : null;
 const basePath = process.argv.includes('--pages') ? '/garden' : '';
 const { computeGitBlobSha1 } = loadInternalTsModule('src/core/hash.ts');
 const { DEFAULT_SITE_CONFIG } = loadInternalTsModule('src/constants.ts');
@@ -16,10 +16,10 @@ const siteUrl = 'http://127.0.0.1:4177';
 const siteConfig = buildSite
   ? JSON.parse(await readFile(join(template, 'site.config.json'), 'utf8'))
   : { ...DEFAULT_SITE_CONFIG, footer: { ...DEFAULT_SITE_CONFIG.footer, copyrightHolder: 'Weichen' } };
-const cover = buildSite ? await readFile(join(template, 'src/content/posts/demo-sky.jpg')) : Buffer.from('mock attachment');
+const cover = await readFile(demoCover);
 const builder = buildSite ? createSiteBuilder(template, siteUrl, { basePath }) : null;
 const remote = createRemote(siteConfig, (sha, snapshot) => builder?.enqueue(sha, snapshot));
-const { vault, metadataCache } = createMockVault({ ...seedVault(), 'Demo/demo-cover.jpg': cover });
+const { vault, metadataCache } = createMockVault({ ...seedVault(), 'Demo/demo-cover.png': cover });
 const { PluginClass } = loadCompiledPlugin({
   requestUrlImpl: async ({ url, method, body, headers }) => {
     try {
@@ -46,7 +46,7 @@ try {
   assert.equal((await engine.publishSingleNote(active)).added, 2);
   assert.equal((await engine.publishSingleNote(active)).added, 0);
   assert.deepEqual(remote.status().files.filter((path) => path.startsWith('src/content/')).sort(),
-    [archivePath, articlePath, 'src/content/posts/demo-cover.jpg'].sort());
+    [archivePath, articlePath, 'src/content/posts/demo-cover.png'].sort());
 
   if (builder) {
     await builder.wait();
@@ -77,7 +77,12 @@ An update from the smoke test.
 
   const edit = await engine.readSiteConfig();
   edit.config.language = 'en';
-  await engine.writeSiteConfig(edit.config, edit.mode, edit.sha);
+  const siteLogo = engine.prepareSiteAsset('logo', new Uint8Array(cover), 'png');
+  edit.config.branding.logo = '/' + siteLogo.path;
+  const beforeSiteConfig = remote.status().commits.length;
+  await engine.writeSiteConfig(edit.config, edit.mode, edit.sha, engine.getSiteConfigTarget().key, [siteLogo]);
+  assert.equal(remote.status().commits.length, beforeSiteConfig + 1);
+  assert.ok(remote.status().files.includes(siteLogo.path));
   assert.equal((await engine.readSiteConfig()).config.language, 'en');
   assert.equal((await engine.readSiteConfig()).config.footer.copyrightHolder, 'Weichen');
 

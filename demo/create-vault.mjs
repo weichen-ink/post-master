@@ -1,3 +1,4 @@
+import { demoCover } from './paths.mjs';
 import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -27,10 +28,6 @@ await mkdir(join(vault, 'Demo'), { recursive: true });
 for (const [path, content] of Object.entries(seedVault())) {
   await seed(join(vault, path), content);
 }
-try {
-  await copyFile(join(root, '../post-master-template/src/content/posts/demo-sky.jpg'), join(vault, 'Demo/demo-cover.jpg'));
-} catch (error) {
-  if (error.code !== 'ENOENT') throw error;
-}
+await seed(join(vault, 'Demo/demo-cover.png'), await readFile(demoCover));
 
 console.log('Open the demo vault in Obsidian:', vault);

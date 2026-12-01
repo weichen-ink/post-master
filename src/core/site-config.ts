@@ -113,6 +113,7 @@ export type SiteConfigDiffField =
   | 'title'
   | 'siteUrl'
   | 'branding.logo'
+  | 'branding.favicon'
   | 'language'
   | 'description'
   | 'author'
@@ -134,6 +135,7 @@ export function diffSiteConfigs(local: SiteConfigData, remote: SiteConfigData): 
   if ((local.title ?? '') !== (remote.title ?? '')) diffs.push('title');
   if ((local.siteUrl ?? '') !== (remote.siteUrl ?? '')) diffs.push('siteUrl');
   if ((local.branding?.logo ?? '') !== (remote.branding?.logo ?? '')) diffs.push('branding.logo');
+  if ((local.branding?.favicon ?? '') !== (remote.branding?.favicon ?? '')) diffs.push('branding.favicon');
   if ((local.language ?? 'zh') !== (remote.language ?? 'zh')) diffs.push('language');
   if ((local.description ?? '') !== (remote.description ?? '')) diffs.push('description');
   if ((local.author ?? '') !== (remote.author ?? '')) diffs.push('author');

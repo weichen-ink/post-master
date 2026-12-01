@@ -5,8 +5,22 @@ import type { AtomicUploadInput, RemoteTreeEntry } from './github-client';
 import { computeGitBlobSha1 } from './hash';
 import { classifyManagedRepoPath, normalizeContentBaseDir } from './url-helper';
 
+import { isVersionedSiteAssetPath, readPublishFile, type SiteAsset } from './publish-file';
+
+interface FileInfo {
+  isDirectory(): boolean;
+  isFile(): boolean;
+  isSymbolicLink(): boolean;
+  nlink: number;
+}
+
 interface NodeFsPromises {
-  stat(p: string): Promise<{ isDirectory(): boolean; size: number }>;
+  lstat(p: string): Promise<FileInfo>;
+  realpath(p: string): Promise<string>;
+  rename(source: string, target: string): Promise<void>;
+  link(source: string, target: string): Promise<void>;
+  mkdtemp(prefix: string): Promise<string>;
+  rmdir(p: string): Promise<void>;
   readdir(p: string, opts: { withFileTypes: true }): Promise<Array<{ name: string; isFile(): boolean; isDirectory(): boolean }>>;
   readFile(p: string): Promise<Uint8Array>;
   writeFile(p: string, data: string | Uint8Array, enc?: string | { encoding: string; flag: string }): Promise<void>;
@@ -45,6 +59,18 @@ function loadDesktopNodeApis(): { fs: NodeFsPromises; path: NodePath } {
   return { fs, path };
 }
 
+function missingFile(error: unknown): boolean {
+  return (error as { code?: string })?.code === 'ENOENT';
+}
+
+async function unlinkIfPresent(fs: NodeFsPromises, file: string): Promise<void> {
+  try {
+    await fs.unlink(file);
+  } catch (error) {
+    if (!missingFile(error)) throw error;
+  }
+}
+
 function isProtectedSystemFilename(filename: string): boolean {
   return filename.startsWith('.') || filename.startsWith('_');
 }
@@ -58,34 +84,78 @@ export class LocalTemplateBackend {
     this.prefix = normalizeContentBaseDir(contentBaseDir);
   }
 
-  private resolveContainedPath(pathMod: NodePath, relRepoPath: string): string {
-    if (!relRepoPath || relRepoPath.includes('\\') || relRepoPath.includes('\0')) {
-      throw new Error(`Security guard blocked invalid local path: "${relRepoPath}"`);
-    }
-    const segments = relRepoPath.split('/').filter(Boolean);
-    if (segments.length === 0 || segments.some((s) => s === '.' || s === '..')) {
-      throw new Error(`Security guard blocked traversal in local path: "${relRepoPath}"`);
-    }
-    const resolvedRoot = pathMod.resolve(this.rootDir);
-    const resolvedTarget = pathMod.resolve(resolvedRoot, ...segments);
-    const rootWithSep = resolvedRoot.endsWith(pathMod.sep)
-      ? resolvedRoot
-      : `${resolvedRoot}${pathMod.sep}`;
-
-    if (!resolvedTarget.startsWith(rootWithSep)) {
-      throw new Error(`Security guard blocked write outside local template root: "${relRepoPath}"`);
-    }
-    return resolvedTarget;
+  private async openRoot() {
+    if (!this.rootDir) throw new Error('Local template folder path is empty');
+    const { fs, path } = loadDesktopNodeApis();
+    const requested = path.resolve(this.rootDir);
+    const info = await fs.lstat(requested);
+    if (!info.isDirectory() || info.isSymbolicLink()) throw new Error('Select a local template directory.');
+    return { fs, path, root: await fs.realpath(requested) };
   }
 
   async validateDirectory(): Promise<void> {
-    if (!this.rootDir) {
-      throw new Error('Local template folder path is empty');
+    await this.openRoot();
+  }
+
+  private async resolveContainedPath(
+    backend: Awaited<ReturnType<LocalTemplateBackend['openRoot']>>,
+    relPath: string,
+    targetType: 'file' | 'directory' = 'file'
+  ): Promise<string> {
+    const { fs, path, root } = backend;
+    const segments = relPath.split('/');
+    if (/[\\:\x00]/.test(relPath) || segments.some((segment) => !segment || segment === '.' ||
+        segment === '..' || /[. ]$/.test(segment) || segment.toLowerCase() === '.git')) {
+      throw new Error('Security guard blocked invalid local path: ' + relPath);
     }
-    const { fs, path } = loadDesktopNodeApis();
-    const st = await fs.stat(path.resolve(this.rootDir));
-    if (!st.isDirectory()) {
-      throw new Error(`Not a directory: ${this.rootDir}`);
+    const candidate = path.resolve(root, ...segments);
+    if (!candidate.startsWith(root.endsWith(path.sep) ? root : root + path.sep)) {
+      throw new Error('Security guard blocked path outside the template: ' + relPath);
+    }
+    for (let index = 0; index < segments.length; index++) {
+      const current = path.join(root, ...segments.slice(0, index + 1));
+      let info: FileInfo;
+      try {
+        info = await fs.lstat(current);
+      } catch (error) {
+        if (missingFile(error)) break;
+        throw error;
+      }
+      const directory = index < segments.length - 1 || targetType === 'directory';
+      if (info.isSymbolicLink() || (directory ? !info.isDirectory() : !info.isFile() || info.nlink > 1)) {
+        throw new Error('Security guard blocked unsupported file or link: ' + relPath);
+      }
+    }
+    return candidate;
+  }
+
+  private async replaceFile(
+    backend: Awaited<ReturnType<LocalTemplateBackend['openRoot']>>,
+    relPath: string,
+    data: string | Uint8Array,
+    expectedSha?: string | null
+  ): Promise<void> {
+    const { fs, path } = backend;
+    const target = await this.resolveContainedPath(backend, relPath);
+    const parent = path.dirname(target);
+    await fs.mkdir(parent, { recursive: true });
+    await this.resolveContainedPath(backend, relPath);
+    const temporaryDir = await fs.mkdtemp(path.join(parent, '.post-master-'));
+    const temporaryFile = path.join(temporaryDir, 'file');
+    try {
+      await fs.writeFile(temporaryFile, data, { encoding: 'utf8', flag: 'wx' });
+      await this.resolveContainedPath(backend, relPath);
+      if (expectedSha !== undefined) {
+        const existing = await this.readSource(backend, relPath);
+        if ((existing?.sha ?? null) !== expectedSha) {
+          throw new Error('The local file changed. Read it again before publishing: ' + relPath);
+        }
+      }
+      if (expectedSha === null) await fs.link(temporaryFile, target);
+      else await fs.rename(temporaryFile, target);
+    } finally {
+      await unlinkIfPresent(fs, temporaryFile);
+      await fs.rmdir(temporaryDir);
     }
   }
 
@@ -98,27 +168,28 @@ export class LocalTemplateBackend {
   }
 
   async getManagedTree(): Promise<Map<string, RemoteTreeEntry>> {
-    await this.validateDirectory();
-    const { fs, path } = loadDesktopNodeApis();
+    const backend = await this.openRoot();
+    const { fs } = backend;
     const entries = new Map<string, RemoteTreeEntry>();
     const collections: ContentCollection[] = ['posts', 'pages', 'books'];
 
     for (const col of collections) {
       const relDir = `${this.prefix}${MANAGED_COLLECTION_DIRS[col]}`;
-      const absDir = this.resolveContainedPath(path, relDir);
+      const absDir = await this.resolveContainedPath(backend, relDir, 'directory');
 
       let dirItems: Array<{ name: string; isFile(): boolean; isDirectory(): boolean }> = [];
       try {
         dirItems = await fs.readdir(absDir, { withFileTypes: true });
-      } catch {
-        continue;
+      } catch (error) {
+        if (missingFile(error)) continue;
+        throw error;
       }
 
       for (const item of dirItems) {
         if (!item.isFile() || isProtectedSystemFilename(item.name)) continue;
         const repoPath = `${relDir}/${item.name}`;
         if (!this.classifyManagedRepoPath(repoPath)) continue;
-        const absFile = this.resolveContainedPath(path, repoPath);
+        const absFile = await this.resolveContainedPath(backend, repoPath);
         const rawBytes = new Uint8Array(await fs.readFile(absFile));
         const sha = computeGitBlobSha1(rawBytes);
         const ext = item.name.includes('.') ? item.name.split('.').pop()!.toLowerCase() : '';
@@ -140,10 +211,11 @@ export class LocalTemplateBackend {
     uploads: AtomicUploadInput[];
     deletes: string[];
     onProgress?: ProgressReporter;
+    applied?: { uploads: AtomicUploadInput[]; deletes: string[] };
   }): Promise<void> {
-    await this.validateDirectory();
-    const { fs, path } = loadDesktopNodeApis();
-    const { uploads, deletes, onProgress } = params;
+    const backend = await this.openRoot();
+    const { fs } = backend;
+    const { uploads, deletes, onProgress, applied } = params;
 
     for (const up of uploads) {
       if (this.classifyManagedRepoPath(up.repoPath) === null) {
@@ -158,44 +230,41 @@ export class LocalTemplateBackend {
       throw new Error('Security guard blocked deletion outside managed src/content directories');
     }
 
+    for (const relPath of [...uploads.map((file) => file.repoPath), ...safeDeletes]) {
+      await this.resolveContainedPath(backend, relPath);
+    }
     const total = uploads.length + safeDeletes.length;
     let done = 0;
 
     for (const up of uploads) {
-      const absTarget = this.resolveContainedPath(path, up.repoPath);
-      await fs.mkdir(path.dirname(absTarget), { recursive: true });
-      if (up.content !== undefined) {
-        await fs.writeFile(absTarget, up.content, 'utf8');
-      } else if (up.bytes) {
-        await fs.writeFile(absTarget, up.bytes);
-      }
-      done++;
-      onProgress?.(done, Math.max(1, total), up.displayName);
+      await this.replaceFile(backend, up.repoPath, await readPublishFile(up));
+      applied?.uploads.push(up);
+      onProgress?.(++done, total, up.displayName);
     }
 
-    for (const delPath of safeDeletes) {
-      const absTarget = this.resolveContainedPath(path, delPath);
-      try {
-        await fs.unlink(absTarget);
-      } catch {
-        // ignore if already removed
-      }
-      done++;
-      onProgress?.(done, Math.max(1, total), delPath.split('/').pop() || delPath);
+    for (const relPath of safeDeletes) {
+      await unlinkIfPresent(fs, await this.resolveContainedPath(backend, relPath));
+      applied?.deletes.push(relPath);
+      onProgress?.(++done, total, relPath.split('/').pop() || relPath);
+    }
+  }
+
+  private async readSource(
+    backend: Awaited<ReturnType<LocalTemplateBackend['openRoot']>>,
+    relPath: string
+  ): Promise<{ source: string; sha: string } | null> {
+    const file = await this.resolveContainedPath(backend, relPath);
+    try {
+      const bytes = await backend.fs.readFile(file);
+      return { source: new TextDecoder().decode(bytes), sha: computeGitBlobSha1(bytes) };
+    } catch (error) {
+      if (missingFile(error)) return null;
+      throw error;
     }
   }
 
   async readJsonSource(relativeRepoPath: string): Promise<{ source: string; sha: string } | null> {
-    await this.validateDirectory();
-    const { fs, path } = loadDesktopNodeApis();
-    const absFile = this.resolveContainedPath(path, this.prefix + relativeRepoPath);
-    try {
-      const bytes = await fs.readFile(absFile);
-      return { source: new TextDecoder().decode(bytes), sha: computeGitBlobSha1(bytes) };
-    } catch (error) {
-      if ((error as { code?: string }).code === 'ENOENT') return null;
-      throw error;
-    }
+    return this.readSource(await this.openRoot(), this.prefix + relativeRepoPath);
   }
 
   async readJsonFile<T>(relativeRepoPath: string): Promise<T | null> {
@@ -204,27 +273,30 @@ export class LocalTemplateBackend {
   }
 
   async writeJsonFile<T>(relativeRepoPath: string, data: T, expectedSha?: string | null): Promise<void> {
-    await this.validateDirectory();
-    const { fs, path } = loadDesktopNodeApis();
-    const absFile = this.resolveContainedPath(path, this.prefix + relativeRepoPath);
-    await fs.mkdir(path.dirname(absFile), { recursive: true });
-    const current = await this.readJsonSource(relativeRepoPath);
-    if (expectedSha !== undefined && (current?.sha ?? null) !== expectedSha) {
-      throw new Error('The local site configuration changed. Read the site settings and try again.');
-    }
-
-    const text = JSON.stringify(data, null, 2) + '\n';
-    await fs.writeFile(absFile, text, { encoding: 'utf8', flag: current ? 'w' : 'wx' });
+    await this.replaceFile(await this.openRoot(), this.prefix + relativeRepoPath,
+      JSON.stringify(data, null, 2) + '\n', expectedSha);
   }
 
-  async writeSiteAssetFile(relativeAssetPath: string, bytes: Uint8Array): Promise<void> {
-    await this.validateDirectory();
-    if (!/^src\/assets\/(?:site-logo|watermark\/wm-(?:light|dark))\.(?:png|jpe?g|webp|svg)$/i.test(relativeAssetPath)) {
-      throw new Error(`Security guard blocked site asset write: "${relativeAssetPath}"`);
+  async writeSiteConfigWithAssets<T>(configPath: string, data: T, assets: SiteAsset[], expectedSha?: string | null): Promise<void> {
+    if (configPath !== 'site.config.json' || assets.some((asset) => !isVersionedSiteAssetPath(asset.path))) {
+      throw new Error('Invalid site publishing path.');
     }
-    const { fs, path } = loadDesktopNodeApis();
-    const absFile = this.resolveContainedPath(path, this.prefix + relativeAssetPath);
-    await fs.mkdir(path.dirname(absFile), { recursive: true });
-    await fs.writeFile(absFile, bytes);
+    const backend = await this.openRoot();
+    const config = this.prefix + configPath;
+    const current = await this.readSource(backend, config);
+    if (expectedSha !== undefined && (current?.sha ?? null) !== expectedSha) {
+      throw new Error('The local website configuration changed. Read it again before publishing.');
+    }
+    // A previous config keeps referencing its existing files even if the operation is interrupted.
+    for (const { path, bytes } of assets) {
+      const destination = this.prefix + path;
+      const sha = computeGitBlobSha1(bytes);
+      try {
+        await this.replaceFile(backend, destination, bytes, null);
+      } catch (error) {
+        if ((await this.readSource(backend, destination))?.sha !== sha) throw error;
+      }
+    }
+    await this.replaceFile(backend, config, JSON.stringify(data, null, 2) + '\n', expectedSha);
   }
 }

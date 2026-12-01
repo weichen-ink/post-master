@@ -22,7 +22,7 @@ share: true
 ---
 A sample note published from the Post Master browser demo.
 
-![[demo-cover.jpg]]
+![[demo-cover.png]]
 `,
     'Demo/Field notes.md': `---
 title: Demo Field Notes

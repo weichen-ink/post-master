@@ -11,6 +11,7 @@ import type {
   SyncExecutionSummary,
 } from '../types';
 import { GitHubApiClient, type AtomicUploadInput, type RemoteTreeEntry, type RepoVerifyResult } from './github-client';
+import type { SiteAsset } from './publish-file';
 import { computeGitBlobSha1 } from './hash';
 import { normalizeSiteConfig } from './site-config';
 import { LocalTemplateBackend } from './local-exporter';
@@ -267,7 +268,7 @@ export class PostMasterSyncEngine {
     const files: Record<string, PublishedFile> = uploads.length ? (records[scope] ??= {}) : {};
     for (const upload of uploads) {
       files[upload.repoPath] = {
-        sha: computeGitBlobSha1(upload.content ?? upload.bytes!),
+        sha: upload.expectedSha ?? computeGitBlobSha1(upload.content ?? upload.bytes!),
         sourcePath: sourcePaths.get(upload.repoPath)!,
       };
     }
@@ -416,6 +417,10 @@ export class PostMasterSyncEngine {
         throw new Error('Vault content or publishing settings changed. Open a new sync preview.');
       }
 
+      if (latest.warnings.some(({ type }) => type === 'duplicate_note' || type === 'duplicate_asset')) {
+        throw new Error('Resolve conflicting note paths, URLs or attachment names before syncing.');
+      }
+
       const uploadDiffs = [...latest.toAdd, ...latest.toUpdate];
       const deleteDiffs = options.includeDeletes === true ? latest.toDelete : [];
       const previewedDeletes = new Set(plan.toDelete.map(({ repoPath }) => repoPath));
@@ -433,15 +438,12 @@ export class PostMasterSyncEngine {
             displayName: item.displayName,
           });
         } else if (item.itemKind === 'asset' && item.sourceAsset) {
-          let bytes = item.sourceAsset.bytes;
-          if (!bytes) {
-            const buf = await this.app.vault.readBinary(item.sourceAsset.file);
-            bytes = new Uint8Array(buf);
-          }
+          const asset = item.sourceAsset;
           uploads.push({
             repoPath: item.repoPath,
-            bytes,
-            byteLength: bytes.byteLength,
+            expectedSha: asset.sha1,
+            loadBytes: async () => new Uint8Array(await this.app.vault.readBinary(asset.file)),
+            byteLength: asset.byteLength,
             displayName: item.displayName,
           });
         }
@@ -483,8 +485,7 @@ export class PostMasterSyncEngine {
         };
       }
 
-      await this.applyLocalChanges(target.local!, plan.snapshot, uploads, deletes, options.onProgress);
-      await this.recordPublished(target.key, plan.ownershipScope, uploads, sourcePaths, deletes);
+      await this.applyLocalChanges(target, plan.snapshot, uploads, sourcePaths, deletes, options.onProgress);
 
       return {
         added: plan.toAdd.length,
@@ -496,16 +497,25 @@ export class PostMasterSyncEngine {
   }
 
   private async applyLocalChanges(
-    local: LocalTemplateBackend,
+    target: ReturnType<PostMasterSyncEngine['getTarget']>,
     snapshot: string,
     uploads: AtomicUploadInput[],
+    sourcePaths: Map<string, string>,
     deletes: string[],
     onProgress?: ProgressReporter
   ): Promise<void> {
+    const local = target.local!;
     if (this.treeFingerprint(await local.getManagedTree()) !== snapshot) {
       throw new Error('The local target changed. Open a new sync preview.');
     }
-    await local.applyAtomicChanges({ uploads, deletes, onProgress });
+    const applied: { uploads: AtomicUploadInput[]; deletes: string[] } = { uploads: [], deletes: [] };
+    try {
+      await local.applyAtomicChanges({ uploads, deletes, onProgress, applied });
+    } finally {
+      if (applied.uploads.length || applied.deletes.length) {
+        await this.recordPublished(target.key, target.ownershipScope, applied.uploads, sourcePaths, applied.deletes);
+      }
+    }
   }
 
   /**
@@ -532,6 +542,10 @@ export class PostMasterSyncEngine {
 
       if (!scanned.isShared || !scanned.note) {
         throw new Error(`Note "${file.name}" does not have share: true`);
+      }
+
+      if (scanned.warnings.some(({ type }) => type === 'duplicate_asset')) {
+        throw new Error('Resolve conflicting attachment names before publishing.');
       }
 
       const note = scanned.note;
@@ -638,8 +652,7 @@ export class PostMasterSyncEngine {
         };
       }
 
-      await this.applyLocalChanges(target.local!, snapshot, uploads, deletes, options.onProgress);
-      await this.recordPublished(target.key, target.ownershipScope, uploads, sourcePaths, deletes);
+      await this.applyLocalChanges(target, snapshot, uploads, sourcePaths, deletes, options.onProgress);
 
       return {
         added,
@@ -685,7 +698,8 @@ export class PostMasterSyncEngine {
     config: SiteConfigData,
     preferredMode?: 'github' | 'local',
     expectedSha?: string | null,
-    expectedTarget?: string
+    expectedTarget?: string,
+    assets: SiteAsset[] = []
   ): Promise<void> {
     const mode = preferredMode || this.getActiveMode();
     if (!mode) throw new Error('No publishing target configured');
@@ -694,43 +708,35 @@ export class PostMasterSyncEngine {
       throw new Error('The publishing target changed. Reopen website settings and try again.');
     }
 
-    if (target.client) {
-      await target.client.writeJsonFile(
-        SITE_CONFIG_PATH,
-        config,
-        'chore(config): update site.config.json via Post Master',
-        expectedSha
-      );
-    } else {
-      await target.local!.writeJsonFile(SITE_CONFIG_PATH, config, expectedSha);
-    }
-    this.cacheSiteLinks(target.key, config);
+    const message = 'chore(config): update site.config.json via Post Master';
+    await this.runExclusiveSync(async () => {
+      if (target.client) {
+        if (assets.length) {
+          await target.client.writeSiteConfigWithAssets(SITE_CONFIG_PATH, config, assets, message, expectedSha);
+        } else {
+          await target.client.writeJsonFile(SITE_CONFIG_PATH, config, message, expectedSha);
+        }
+      } else {
+        await target.local!.writeSiteConfigWithAssets(SITE_CONFIG_PATH, config, assets, expectedSha);
+      }
+      this.cacheSiteLinks(target.key, config);
+    });
   }
 
-  async uploadSiteAsset(
-    kind: 'logo' | 'watermark-light' | 'watermark-dark',
+  prepareSiteAsset(
+    kind: 'logo' | 'favicon' | 'watermark-light' | 'watermark-dark',
     bytes: Uint8Array,
-    ext: string,
-    preferredMode?: 'github' | 'local'
-  ): Promise<string> {
+    ext: string
+  ): SiteAsset {
     const cleanExt = ext.toLowerCase().replace(/^\./, '');
     if (!['png', 'jpg', 'jpeg', 'webp', 'svg'].includes(cleanExt)) {
-      throw new Error(`Unsupported image format: .${cleanExt}`);
+      throw new Error('Unsupported image format: .' + cleanExt);
     }
-    const mode = preferredMode || this.getActiveMode();
-    if (!mode) throw new Error('No publishing target configured');
-    const relPath =
-      kind === 'logo'
-        ? `src/assets/site-logo.${cleanExt}`
-        : kind === 'watermark-light'
-          ? `src/assets/watermark/wm-light.${cleanExt}`
-          : `src/assets/watermark/wm-dark.${cleanExt}`;
-    const target = this.getTarget(mode);
-    if (target.client) {
-      await target.client.writeSiteAssetFile(relPath, bytes, `chore(assets): update ${kind} via Post Master`);
-    } else {
-      await target.local!.writeSiteAssetFile(relPath, bytes);
-    }
-    return `/${relPath}`;
+    const filename = kind === 'logo'
+      ? 'site-logo'
+      : kind === 'favicon'
+        ? 'site-favicon'
+        : 'watermark/wm-' + kind.slice('watermark-'.length);
+    return { path: 'src/assets/' + filename + '-' + computeGitBlobSha1(bytes) + '.' + cleanExt, bytes };
   }
 }

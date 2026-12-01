@@ -67,7 +67,6 @@ export interface ScannedAssetItem {
   targetRepoPath: string;
   referencedBy: string[];
   sha1?: string;
-  bytes?: Uint8Array;
   byteLength: number;
 }
 
@@ -152,6 +151,7 @@ export interface SiteConfigData {
   branding: {
     avatar: string;
     logo: string;
+    favicon: string;
     heroArt?: string;
     defaultCover: string;
   };

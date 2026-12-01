@@ -10,9 +10,9 @@ const $ = (id) => document.getElementById(id);
 const editorEl = $('editor');
 const notePicker = $('notes');
 const storageKey = 'post-master-demo';
-const cover = await fetch('/demo-cover.jpg');
+const cover = await fetch('/demo-cover.png');
 if (!cover.ok) throw new Error('The demo attachment could not be loaded');
-const assets = { 'Demo/demo-cover.jpg': new Uint8Array(await cover.arrayBuffer()) };
+const assets = { 'Demo/demo-cover.png': new Uint8Array(await cover.arrayBuffer()) };
 const encoder = new TextEncoder();
 const strings = {
   zh: {

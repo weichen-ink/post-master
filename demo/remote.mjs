@@ -3,6 +3,7 @@ import { archivePath, archivedNote, repository, token } from './fixtures.mjs';
 
 const repoPath = `/repos/${repository.owner}/${repository.name}`;
 const upstreamPath = '/repos/weichen-ink/post-master-template';
+const generatedSiteAsset = /^src\/assets\/(?:site-logo|site-favicon|watermark\/wm-(?:light|dark))-[a-f0-9]{40}\.(?:png|jpe?g|webp|svg)$/;
 const versionPath = '.post-master-template-version';
 const demoTemplatePath = 'src/styles/components/surfaces.css';
 const installedTag = 'v1.0.0';
@@ -188,7 +189,9 @@ export function createRemote(siteConfig, onPush) {
       if (!base || !Array.isArray(body.tree)) fail(422, 'Invalid tree');
       const files = new Map(base);
       for (const { path, sha } of body.tree) {
-        if (!safePath(path) || (![versionPath, demoTemplatePath, 'site.config.json'].includes(path) && !/^src\/content\/(posts|pages|books)\/.+/.test(path))) {
+        const allowed = [versionPath, demoTemplatePath, 'site.config.json'].includes(path) ||
+          generatedSiteAsset.test(path) || /^src\/content\/(posts|pages|books)\/.+/.test(path);
+        if (!safePath(path) || !allowed) {
           fail(422, 'Path is outside the demo content collections');
         }
         if (sha === null) files.delete(path);

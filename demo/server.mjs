@@ -1,14 +1,14 @@
+import { demoCover, demoDir, findSiteTemplate } from './paths.mjs';
 import { build } from 'esbuild';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { basename, extname, join, resolve, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { createSiteBuilder } from './build-site.mjs';
 import { createRemote } from './remote.mjs';
 
-const demo = fileURLToPath(new URL('.', import.meta.url));
+const demo = demoDir;
 const plugin = resolve(demo, '..');
-const template = resolve(plugin, '../post-master-template');
+const template = findSiteTemplate();
 const host = '127.0.0.1';
 const port = Number(process.env.POST_MASTER_DEMO_PORT ?? 4177);
 
@@ -16,7 +16,7 @@ const sources = new Map([
   ['/', join(demo, 'index.html')],
   ['/demo.css', join(demo, 'demo.css')],
   ['/plugin.css', join(plugin, 'styles.css')],
-  ['/demo-cover.jpg', join(template, 'src/content/posts/demo-sky.jpg')],
+  ['/demo-cover.png', demoCover],
 ]);
 const media = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8',

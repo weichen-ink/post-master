@@ -71,3 +71,24 @@ test('Template updates protect site content and stop before writing when a templ
   assert.equal(remote.status().pulls.length, 0);
   assert.ok(requests.every(({ method }) => method === 'GET'));
 });
+
+test('Site config and uploaded images are committed together after checking the config revision', async () => {
+  const { remote, requests, client } = setup();
+  const { computeGitBlobSha1 } = loadInternalTsModule('src/core/hash.ts');
+  const bytes = new Uint8Array([0, 1, 2]);
+  const path = 'src/assets/site-logo-' + computeGitBlobSha1(bytes) + '.png';
+  const assets = [{ path, bytes }];
+  const first = await client.readJsonSource('site.config.json');
+  const before = remote.head;
+  const config = { title: 'Updated website', branding: { logo: '/' + path } };
+
+  requests.length = 0;
+  await assert.rejects(client.writeSiteConfigWithAssets('site.config.json', config, assets, 'Update site', 'stale'), /changed/);
+  assert.ok(requests.every(({ method }) => method === 'GET'));
+  assert.equal(remote.head, before);
+
+  await client.writeSiteConfigWithAssets('site.config.json', config, assets, 'Update site', first.sha);
+  assert.equal(remote.status().commits.length, 2);
+  assert.deepEqual(remote.snapshot().get(path), Buffer.from(bytes));
+  assert.deepEqual(JSON.parse(remote.snapshot().get('site.config.json')), config);
+});

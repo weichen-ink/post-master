@@ -245,7 +245,7 @@ test('Frontmatter & Scanner edge cases: empty fences, quotes with #, stale metad
   ]);
 });
 
-test('Shortcodes: Source Mode check, Electron safe links, Reading View consecutive blocks, escaped attrs, and Bookmark SSRF guard', async () => {
+test('Shortcodes: Source Mode check, Electron safe links, Reading View consecutive blocks, escaped attrs, and bookmark metadata parsing', async () => {
   const parserMod = loadInternalTsModule('src/directives/parser.ts');
   const rendererMod = loadInternalTsModule('src/directives/renderer.ts');
   const inserterMod = loadInternalTsModule('src/directives/inserter.ts');
@@ -353,20 +353,8 @@ test('Shortcodes: Source Mode check, Electron safe links, Reading View consecuti
   assert.equal(replacedSelection, false);
   assert.match(insertedAtEnd, /::video/);
 
-  // 5. Bookmark SSRF guard & apostrophe/entity parsing
-  let networkCalls = 0;
-  const bmMod = loadInternalTsModule('src/directives/bookmark-cache.ts', {
-    requestUrlImpl: async () => {
-      networkCalls++;
-      return { status: 200, text: '<title>Should Not Fetch</title>', json: {}, headers: {} };
-    },
-  });
-  const cache = {};
-  assert.equal(await bmMod.fetchBookmarkMetadata('http://127.0.0.1:8080/admin', cache), null);
-  assert.equal(await bmMod.fetchBookmarkMetadata('http://localhost:3000', cache), null);
-  assert.equal(await bmMod.fetchBookmarkMetadata('http://169.254.169.254/latest/meta-data', cache), null);
-  assert.equal(await bmMod.fetchBookmarkMetadata('http://192.168.1.1/', cache), null);
-  assert.equal(networkCalls, 0);
+  // 5. Bookmark metadata parsing preserves apostrophes and entities.
+  const bmMod = loadInternalTsModule('src/directives/bookmark-cache.ts');
 
   const meta = bmMod.parseHtmlBookmarkMetadata(
     `<meta property="og:title" content="It's &#x1F680; &amp; Fast"><meta name="description" content='Quote "inside" single'>`,

@@ -72,6 +72,7 @@ export const DEFAULT_SITE_CONFIG: SiteConfigData = {
   branding: {
     avatar: '/src/assets/avatar.jpg',
     logo: '',
+    favicon: '',
     heroArt: '/src/assets/ink_avatar.png',
     defaultCover: '/src/assets/default-covers',
   },

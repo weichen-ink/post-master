@@ -9,7 +9,6 @@ export interface LivePreviewHostBridge {
   isEnabled: () => boolean;
   getSiteUrl?: () => string;
   getBookmarkCache: () => Record<string, BookmarkMetaEntry>;
-  saveBookmarkCache: () => Promise<void> | void;
 }
 
 interface CMSelectionRange {
@@ -179,7 +178,6 @@ export function createDirectiveLivePreviewExtension(bridge: LivePreviewHostBridg
         isLivePreview: true,
         siteUrl: bridge.getSiteUrl?.(),
         bookmarkCache: bridge.getBookmarkCache(),
-        onSaveBookmarkCache: () => bridge.saveBookmarkCache(),
         onEditSource: () => {
           try {
             let targetPos = this.block.from;

@@ -5,6 +5,8 @@ import {
   normalizeSiteConfig,
   type SiteConfigDiffField,
 } from '../core/site-config';
+import type { SiteAsset } from '../core/publish-file';
+import { isEmojiFavicon } from '../core/favicon';
 import type { TranslationKey } from '../i18n';
 import type PostMasterPlugin from '../main';
 import type { SiteConfigData, SiteConfigDraft } from '../types';
@@ -14,6 +16,7 @@ const DIFF_FIELD_LABELS: Record<SiteConfigDiffField, TranslationKey> = {
   title: 'siteCfgSiteTitle',
   siteUrl: 'siteCfgSiteUrl',
   'branding.logo': 'siteCfgSiteLogo',
+  'branding.favicon': 'siteCfgFavicon',
   language: 'siteCfgLanguage',
   description: 'siteCfgDescription',
   author: 'siteCfgAuthor',
@@ -304,12 +307,13 @@ export class SiteConfigPage {
 
   private async resolveLocalAssetValue(
     rawValue: string,
-    kind: 'logo' | 'watermark-light' | 'watermark-dark',
-    mode: 'github' | 'local'
+    kind: 'logo' | 'favicon' | 'watermark-light' | 'watermark-dark',
+    assets: SiteAsset[]
   ): Promise<string> {
     const trimmed = (rawValue || '').trim();
     if (
       !trimmed ||
+      (kind === 'favicon' && isEmojiFavicon(trimmed)) ||
       /^https?:\/\//i.test(trimmed) ||
       /^\/?src\/assets\//i.test(trimmed) ||
       /^\/images\//i.test(trimmed)
@@ -335,9 +339,11 @@ export class SiteConfigPage {
           .getFiles()
           .find((f) => f.name.toLowerCase() === lower || f.path.toLowerCase() === lower) ?? null;
     }
-    if (!file) return trimmed;
+    if (!file) throw new Error('Website image not found in this vault: ' + clean);
     const buf = await vault.readBinary(file);
-    return this.plugin.syncEngine.uploadSiteAsset(kind, new Uint8Array(buf), file.extension, mode);
+    const asset = this.plugin.syncEngine.prepareSiteAsset(kind, new Uint8Array(buf), file.extension);
+    assets.push(asset);
+    return '/' + asset.path;
   }
 
   private async publish(): Promise<void> {
@@ -350,29 +356,6 @@ export class SiteConfigPage {
       this.updateToolbar();
       return;
     }
-
-    if (this.draft.config.branding?.logo) {
-      this.draft.config.branding.logo = await this.resolveLocalAssetValue(
-        this.draft.config.branding.logo,
-        'logo',
-        mode
-      );
-    }
-    if (this.draft.config.watermark?.image) {
-      this.draft.config.watermark.image = await this.resolveLocalAssetValue(
-        this.draft.config.watermark.image,
-        'watermark-light',
-        mode
-      );
-    }
-    if (this.draft.config.watermark?.imageDark) {
-      this.draft.config.watermark.imageDark = await this.resolveLocalAssetValue(
-        this.draft.config.watermark.imageDark,
-        'watermark-dark',
-        mode
-      );
-    }
-    if (this.isClosed) return;
 
     const current = await engine.readSiteConfig(mode, this.draft.baseline);
     if (this.isClosed) return;
@@ -416,15 +399,37 @@ export class SiteConfigPage {
       return;
     }
 
-    await engine.writeSiteConfig(config, mode, current.sha, key);
-    const syncedSnapshot = normalizeSiteConfig(config).config;
+    const assets: SiteAsset[] = [];
+    const publishConfig: SiteConfigData = {
+      ...config,
+      branding: { ...config.branding },
+      ...(config.watermark ? { watermark: { ...config.watermark } } : {}),
+    };
+    if (config.branding.logo !== current.config.branding.logo) {
+      publishConfig.branding.logo = await this.resolveLocalAssetValue(config.branding.logo, 'logo', assets);
+    }
+    if (config.branding.favicon !== current.config.branding.favicon) {
+      publishConfig.branding.favicon = await this.resolveLocalAssetValue(config.branding.favicon ?? '', 'favicon', assets);
+    }
+    if (publishConfig.watermark && config.watermark) {
+      if (config.watermark.image !== current.config.watermark?.image) {
+        publishConfig.watermark.image = await this.resolveLocalAssetValue(config.watermark.image ?? '', 'watermark-light', assets);
+      }
+      if (config.watermark.imageDark !== current.config.watermark?.imageDark) {
+        publishConfig.watermark.imageDark = await this.resolveLocalAssetValue(config.watermark.imageDark ?? '', 'watermark-dark', assets);
+      }
+    }
+    if (this.isClosed) return;
+
+    await engine.writeSiteConfig(publishConfig, mode, current.sha, key, assets);
+    const syncedSnapshot = normalizeSiteConfig(publishConfig).config;
     this.draft = {
       config: syncedSnapshot,
-      baseline: normalizeSiteConfig(config).config,
+      baseline: normalizeSiteConfig(publishConfig).config,
       hasBaseline: true,
     };
     this.hadSavedDraft = true;
-    this.remoteConfig = normalizeSiteConfig(config).config;
+    this.remoteConfig = normalizeSiteConfig(publishConfig).config;
     this.remoteSha = undefined;
     this.remoteLoaded = true;
     this.remoteMissing = false;
@@ -494,7 +499,6 @@ export class SiteConfigPage {
       description: TranslationKey,
       value: string,
       placeholder: string,
-      kind: 'logo' | 'watermark-light' | 'watermark-dark',
       onChange: (next: string) => void
     ) => {
       let textInputEl: HTMLInputElement | null = null;
@@ -512,31 +516,10 @@ export class SiteConfigPage {
           drop.setValue('').onChange((selectedPath) => {
             if (!selectedPath) return;
             drop.setValue('');
-            if (!this.target) {
-              new Notice(t('siteCfgUploadNeedTarget'));
-              return;
-            }
-            const file = vaultImages.find((f) => f.path === selectedPath);
+            const file = vaultImages.find((image) => image.path === selectedPath);
             if (!file) return;
-            const targetMode = this.target.mode;
-            new Notice(t('siteCfgUploadingImg'));
-            void (async () => {
-              try {
-                const buf = await this.plugin.app.vault.readBinary(file);
-                const repoPath = await this.plugin.syncEngine.uploadSiteAsset(
-                  kind,
-                  new Uint8Array(buf),
-                  file.extension,
-                  targetMode
-                );
-                if (textInputEl) textInputEl.value = repoPath;
-                onChange(repoPath);
-                new Notice(t('siteCfgUploadedImg', { path: repoPath }));
-              } catch (err: unknown) {
-                const msg = err instanceof Error ? err.message : String(err);
-                new Notice(`${t('siteCfgSaveError')} ${msg}`);
-              }
-            })();
+            if (textInputEl) textInputEl.value = file.path;
+            onChange(file.path);
           });
         });
       }
@@ -560,9 +543,20 @@ export class SiteConfigPage {
       'siteCfgSiteLogoDesc',
       cfg.branding.logo ?? '',
       'https://... / /src/assets/site-logo.png',
-      'logo',
       (v) => {
         cfg.branding.logo = v.trim();
+        this.onLocalChange();
+      }
+    );
+    createAssetField(
+      basicBox,
+      '⭐',
+      'siteCfgFavicon',
+      'siteCfgFaviconDesc',
+      cfg.branding.favicon ?? '',
+      '🌿 / icon.png / https://...',
+      (v) => {
+        cfg.branding.favicon = v.trim();
         this.onLocalChange();
       }
     );
@@ -977,7 +971,6 @@ export class SiteConfigPage {
       'siteCfgWmImageDesc',
       watermark.image,
       'https://... / /src/assets/watermark/wm-light.png',
-      'watermark-light',
       (v) => {
         watermark.image = v.trim();
         this.onLocalChange();
@@ -990,7 +983,6 @@ export class SiteConfigPage {
       'siteCfgWmImageDarkDesc',
       watermark.imageDark,
       'https://... / /src/assets/watermark/wm-dark.png',
-      'watermark-dark',
       (v) => {
         watermark.imageDark = v.trim();
         this.onLocalChange();

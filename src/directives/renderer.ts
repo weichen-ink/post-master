@@ -1,9 +1,8 @@
 import { Component, MarkdownRenderer, setIcon, type App, type TFile } from 'obsidian';
-import { isSafePublicHttpUrl, sanitizeImageUrl, sanitizeSafeUrl } from '../core/url-helper';
+import { sanitizeImageUrl, sanitizeSafeUrl } from '../core/url-helper';
 import { translate } from '../i18n';
 import type { InserterPluginHost } from './inserter';
 import type { BookmarkMetaEntry } from '../types';
-import { fetchBookmarkMetadata } from './bookmark-cache';
 import {
   extractBilibiliId,
   extractBilibiliPage,
@@ -19,7 +18,6 @@ export interface DirectiveRenderContext {
   isLivePreview?: boolean;
   siteUrl?: string;
   bookmarkCache: Record<string, BookmarkMetaEntry>;
-  onSaveBookmarkCache?: () => Promise<void> | void;
   onEditSource?: () => void;
   t?: InserterPluginHost['t'];
 }
@@ -548,28 +546,22 @@ function renderBookmark(
 
   const metaEl = contentEl.createDiv({ cls: 'bookmark__meta' });
   const safeCachedFavicon = cached?.favicon ? sanitizeImageUrl(cached.favicon) : '';
-  const faviconUrl =
-    explicitFavicon ||
-    safeCachedFavicon ||
-    (isSafePublicHttpUrl(safeUrl)
-      ? `https://www.google.com/s2/favicons?domain=${encodeURIComponent(defaultHost)}&sz=64`
-      : '');
+  const faviconUrl = explicitFavicon || safeCachedFavicon;
   if (faviconUrl) {
     metaEl.createEl('img', {
       cls: 'bookmark__icon',
       attr: { src: faviconUrl, alt: '', loading: 'lazy' },
     });
   }
-  const siteSpan = metaEl.createSpan({
+  metaEl.createSpan({
     cls: 'bookmark__site',
     text: explicitSite || cached?.siteName || defaultHost,
   });
 
-  let thumbEl: HTMLElement | null = null;
   const safeCachedImg = cached?.image ? sanitizeImageUrl(cached.image) : '';
   const initialImg = explicitImg || safeCachedImg || '';
   if (initialImg) {
-    thumbEl = cardEl.createDiv({ cls: 'bookmark__thumbnail' });
+    const thumbEl = cardEl.createDiv({ cls: 'bookmark__thumbnail' });
     thumbEl.createEl('img', {
       cls: 'bookmark__thumbnail-image',
       attr: { src: initialImg, alt: titleEl.textContent || '', loading: 'lazy' },
@@ -582,32 +574,6 @@ function renderBookmark(
   });
   attachSafeDirectiveLink(overlayEl, safeUrl, ctx);
 
-  // Dynamically fetch OpenGraph metadata via requestUrl when missing from cache
-  if (!cached && (!explicitTitle || !explicitDesc) && isSafePublicHttpUrl(safeUrl)) {
-    void fetchBookmarkMetadata(safeUrl, ctx.bookmarkCache, ctx.onSaveBookmarkCache).then((fetched) => {
-      if (!fetched || !cardEl.isConnected) return;
-      if (!explicitTitle && fetched.title) {
-        titleEl.setText(fetched.title);
-      }
-      if (!explicitDesc && fetched.description) {
-        descEl.setText(fetched.description);
-        descEl.removeClass('pm-hidden');
-      }
-      if (!explicitSite && fetched.siteName) {
-        siteSpan.setText(fetched.siteName);
-      }
-      const safeFetchedImg = fetched.image ? sanitizeImageUrl(fetched.image) : '';
-      if (!explicitImg && safeFetchedImg && !thumbEl) {
-        thumbEl = cardEl.createDiv({ cls: 'bookmark__thumbnail' });
-        thumbEl.createEl('img', {
-          cls: 'bookmark__thumbnail-image',
-          attr: { src: safeFetchedImg, alt: fetched.title || '', loading: 'lazy' },
-        });
-        const overlay = cardEl.querySelector('.bookmark__link-overlay');
-        if (overlay) cardEl.appendChild(overlay);
-      }
-    });
-  }
 }
 
 function renderVideo(block: ParsedDirectiveBlock, parent: HTMLElement, ctx: DirectiveRenderContext): void {

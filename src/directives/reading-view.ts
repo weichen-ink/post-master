@@ -15,7 +15,6 @@ export interface ReadingViewHostBridge {
   isEnabled: () => boolean;
   getSiteUrl?: () => string;
   getBookmarkCache: () => Record<string, BookmarkMetaEntry>;
-  saveBookmarkCache: () => Promise<void> | void;
 }
 
 function createManagedRenderChild(
@@ -116,7 +115,6 @@ export function createDirectivePostProcessor(bridge: ReadingViewHostBridge) {
                 isLivePreview: false,
                 siteUrl: bridge.getSiteUrl?.(),
                 bookmarkCache: bridge.getBookmarkCache(),
-                onSaveBookmarkCache: () => bridge.saveBookmarkCache(),
               });
             }
 
@@ -163,7 +161,6 @@ export function createDirectivePostProcessor(bridge: ReadingViewHostBridge) {
           isLivePreview: false,
           siteUrl: bridge.getSiteUrl?.(),
           bookmarkCache: bridge.getBookmarkCache(),
-          onSaveBookmarkCache: () => bridge.saveBookmarkCache(),
         });
       }
     }

@@ -39,9 +39,33 @@ jobs:
           path: release/
           if-no-files-found: error
 
+  verify-site:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: weichen-ink/post-master-template
+          path: .ci/site-template
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            .ci/site-template/package-lock.json
+      - run: npm ci
+      - run: npm ci --prefix .ci/site-template
+      - run: npm run demo:test -- --build --pages
+        env:
+          POST_MASTER_DEMO_TEMPLATE: .ci/site-template
+
   publish:
     if: github.ref_type == 'tag'
-    needs: verify
+    needs: [verify, verify-site]
     runs-on: ubuntu-latest
     permissions:
       contents: write

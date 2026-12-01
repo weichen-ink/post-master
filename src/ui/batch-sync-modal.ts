@@ -259,7 +259,11 @@ export class BatchSyncModal extends PostMasterModal {
       text: t('batchExecuteBtn', { count: totalActionable }),
       attr: { type: 'button' },
     });
-    runBtn.disabled = totalActionable === 0;
+    const hasConflicts = plan.warnings.some(({ type }) => type === 'duplicate_note' || type === 'duplicate_asset');
+    runBtn.disabled = totalActionable === 0 || hasConflicts;
+    if (hasConflicts) {
+      runBtn.setText(t('batchResolveConflicts'));
+    }
 
     runBtn.onclick = async () => {
       runBtn.disabled = true;

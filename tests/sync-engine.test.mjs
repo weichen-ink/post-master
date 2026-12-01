@@ -398,3 +398,55 @@ test('Failed secret writes cannot make a plaintext token usable', () => {
   assert.equal(manager.getToken(), '');
   assert.equal(settings.legacyTokenFallback, 'old-plaintext');
 });
+
+test('Desktop export rejects redirected paths and surfaces an incomplete batch', async () => {
+  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'pm-local-guard-'));
+  const root = path.join(tmp, 'site');
+  const outside = path.join(tmp, 'outside');
+  const group = path.join(root, 'src/content/posts');
+  const { LocalTemplateBackend } = loadInternalTsModule('src/core/local-exporter.ts', { allowDesktopFs: true });
+  const local = new LocalTemplateBackend(root);
+  const postPath = 'src/content/posts/note.md';
+  const upload = { repoPath: postPath, displayName: 'note.md', content: 'new', byteLength: 3 };
+  try {
+    await fs.mkdir(path.dirname(group), { recursive: true });
+    await fs.mkdir(outside);
+    await fs.writeFile(path.join(outside, 'note.md'), 'outside');
+    await fs.symlink(outside, group, 'junction');
+    await assert.rejects(local.getManagedTree(), /unsupported file or link/);
+    await assert.rejects(local.applyAtomicChanges({ uploads: [upload], deletes: [] }), /unsupported file or link/);
+    await assert.rejects(local.applyAtomicChanges({ uploads: [], deletes: [postPath] }), /unsupported file or link/);
+    assert.equal(await fs.readFile(path.join(outside, 'note.md'), 'utf8'), 'outside');
+
+    await fs.unlink(group);
+    await fs.mkdir(group);
+    const applied = { uploads: [], deletes: [] };
+    const unstableUpload = { repoPath: 'src/content/posts/image.png', displayName: 'image.png',
+      byteLength: 3, expectedSha: 'previous version', loadBytes: async () => new Uint8Array([0, 1, 2]) };
+    await assert.rejects(local.applyAtomicChanges({ uploads: [upload, unstableUpload], deletes: [], applied }), /changed/);
+    assert.deepEqual(applied.uploads, [upload]);
+    assert.deepEqual(await fs.readdir(group), ['note.md']);
+  } finally {
+    await fs.rm(tmp, { recursive: true, force: true });
+  }
+});
+
+test('Batch preview retains attachment hashes and blocks conflicting URLs before publishing', async () => {
+  const gh = createMockGitHubServer({});
+  const { PostMasterSyncEngine } = loadInternalTsModule('src/core/sync-engine.ts', { requestUrlImpl: gh.requestUrlImpl });
+  const { vault, metadataCache } = createMockVault({
+    'Notes/first.md': '---\nshare: true\nslug: same\n---\n![[image.png]]',
+    'Notes/second.md': '---\nshare: true\nslug: same\n---\nSecond note',
+    'Assets/image.png': new Uint8Array([0, 1, 2]),
+  });
+  const settings = { githubOwner: 'alice', githubRepo: 'garden', githubBranch: 'main', contentBaseDir: '', excludedFolders: '' };
+  const secretStorage = { getSecret: () => 'demo-token', setSecret() {} };
+  const engine = new PostMasterSyncEngine({ vault, metadataCache, secretStorage }, () => settings);
+  const plan = await engine.buildBatchSyncPlan();
+  const attachment = plan.toAdd.find(({ itemKind }) => itemKind === 'asset').sourceAsset;
+  assert.equal(attachment.sha1, hashMod.computeGitBlobSha1(new Uint8Array([0, 1, 2])));
+  assert.ok(!Object.hasOwn(attachment, 'bytes'));
+  assert.ok(plan.warnings.some(({ type }) => type === 'duplicate_note'));
+  await assert.rejects(engine.executeBatchSync(plan), /conflicting/);
+  assert.equal(gh.getBlobUploadCount(), 0);
+});

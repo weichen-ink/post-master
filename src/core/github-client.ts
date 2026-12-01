@@ -10,6 +10,8 @@ import type { ContentCollection, ProgressReporter } from '../types';
 import { base64ToUtf8, uint8ToBase64, utf8ToBase64 } from './hash';
 import { classifyManagedRepoPath, normalizeContentBaseDir } from './url-helper';
 
+import { isVersionedSiteAssetPath, readPublishFile, type PublishFile, type SiteAsset } from './publish-file';
+
 export interface GitHubClientOptions {
   owner: string;
   repo: string;
@@ -26,13 +28,7 @@ export interface RemoteTreeEntry {
   isNote: boolean;
 }
 
-export interface AtomicUploadInput {
-  repoPath: string;
-  content?: string;
-  bytes?: Uint8Array;
-  byteLength: number;
-  displayName: string;
-}
+export type AtomicUploadInput = PublishFile;
 
 export interface GitTreeFile {
   path: string;
@@ -611,7 +607,7 @@ export class GitHubApiClient {
     expectedHead?: string;
     onProgress?: ProgressReporter;
   }): Promise<{ commitSha: string }> {
-    const { uploads, deletes, message, onProgress } = params;
+    const { uploads, deletes } = params;
 
     // Security guard: verify BOTH uploads and deletes strictly belong to managed content folders
     for (const up of uploads) {
@@ -620,11 +616,7 @@ export class GitHubApiClient {
           `Security guard blocked upload outside managed src/content directories: "${up.repoPath}"`
         );
       }
-      if (up.byteLength > MAX_GITHUB_BLOB_BYTES) {
-        throw new Error(
-          `File "${up.displayName}" (${(up.byteLength / (1024 * 1024)).toFixed(1)} MB) exceeds GitHub 45 MB API limit`
-        );
-      }
+
     }
 
     const safeDeletes = deletes.filter((p) => this.classifyManagedRepoPath(p) !== null);
@@ -635,6 +627,25 @@ export class GitHubApiClient {
     const { commitSha: initialCommitSha, treeSha: initialTreeSha } = await this.getBranchHead();
     if (params.expectedHead && initialCommitSha !== params.expectedHead) {
       throw new Error('The GitHub branch changed after the scan. Open a new sync preview.');
+    }
+    return this.commitFiles({ commitSha: initialCommitSha, treeSha: initialTreeSha },
+      uploads, safeDeletes, params.message, params.onProgress);
+  }
+
+  private async commitFiles(
+    snapshot: GitSnapshot,
+    uploads: AtomicUploadInput[],
+    safeDeletes: string[],
+    message: string,
+    onProgress?: ProgressReporter
+  ): Promise<{ commitSha: string }> {
+    const { commitSha: initialCommitSha, treeSha: initialTreeSha } = snapshot;
+    for (const up of uploads) {
+      if (up.byteLength > MAX_GITHUB_BLOB_BYTES) {
+        throw new Error(
+          `File "${up.displayName}" (${(up.byteLength / (1024 * 1024)).toFixed(1)} MB) exceeds GitHub 45 MB API limit`
+        );
+      }
     }
     if (uploads.length === 0 && safeDeletes.length === 0) {
       return { commitSha: initialCommitSha };
@@ -664,10 +675,10 @@ export class GitHubApiClient {
         if (idx >= uploads.length) break;
         const item = uploads[idx];
 
-        const payload =
-          item.content !== undefined
-            ? { content: item.content, encoding: 'utf-8' }
-            : { content: uint8ToBase64(item.bytes || new Uint8Array(0)), encoding: 'base64' };
+        const data = await readPublishFile(item);
+        const payload = typeof data === 'string'
+          ? { content: data, encoding: 'utf-8' }
+          : { content: uint8ToBase64(data), encoding: 'base64' };
 
         const blobRes = await this.request<{ sha: string }>(
           'POST',
@@ -688,7 +699,9 @@ export class GitHubApiClient {
     };
 
     if (uploads.length > 0) {
-      await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
+      const results = await Promise.allSettled(Array.from({ length: workerCount }, () => runWorker()));
+      const failure = results.find((result) => result.status === 'rejected');
+      if (failure?.status === 'rejected') throw failure.reason;
     }
 
     const deleteTreeEntries = safeDeletes.map((repoPath) => ({
@@ -810,35 +823,30 @@ export class GitHubApiClient {
     return { sha: res.json?.content?.sha };
   }
 
-  async writeSiteAssetFile(
-    relativeAssetPath: string,
-    bytes: Uint8Array,
-    commitMessage: string
+  async writeSiteConfigWithAssets<T>(
+    configPath: string,
+    data: T,
+    assets: SiteAsset[],
+    message: string,
+    expectedSha?: string | null
   ): Promise<void> {
-    if (!/^src\/assets\/(?:site-logo|watermark\/wm-(?:light|dark))\.(?:png|jpe?g|webp|svg)$/i.test(relativeAssetPath)) {
-      throw new Error(`Security guard blocked site asset write: "${relativeAssetPath}"`);
+    if (configPath !== 'site.config.json' || assets.some((asset) => !isVersionedSiteAssetPath(asset.path))) {
+      throw new Error('Invalid site publishing path.');
     }
-    const fullPath = `${this.prefix}${relativeAssetPath}`;
-    let existingSha: string | null = null;
-    try {
-      const existing = await this.request<{ sha?: string }>(
-        'GET',
-        `/repos/${encodeURIComponent(this.owner)}/${encodeURIComponent(this.repo)}/contents/${encodeRepoPathSegments(fullPath)}?ref=${encodeURIComponent(this.branch)}`
-      );
-      if (typeof existing.json?.sha === 'string') existingSha = existing.json.sha;
-    } catch (err: unknown) {
-      if (!(err instanceof Error && err.message.startsWith('GitHub API 404:'))) throw err;
+    const snapshot = await this.getBranchHead();
+    const current = await this.readRepositoryFile(configPath, snapshot.commitSha);
+    if (expectedSha !== undefined && (current?.sha ?? null) !== expectedSha) {
+      throw new Error('The website configuration changed. Read it again before publishing.');
     }
-    const payload: Record<string, unknown> = {
-      message: commitMessage,
-      content: uint8ToBase64(bytes),
-      branch: this.branch,
-    };
-    if (existingSha) payload.sha = existingSha;
-    await this.request(
-      'PUT',
-      `/repos/${encodeURIComponent(this.owner)}/${encodeURIComponent(this.repo)}/contents/${encodeRepoPathSegments(fullPath)}`,
-      payload
-    );
+    const content = JSON.stringify(data, null, 2) + '\n';
+    await this.commitFiles(snapshot, [
+      ...assets.map(({ path, bytes }) => ({
+        repoPath: this.prefix + path, bytes, byteLength: bytes.byteLength, displayName: path,
+      })),
+      {
+        repoPath: this.prefix + configPath, content,
+        byteLength: new TextEncoder().encode(content).byteLength, displayName: configPath,
+      },
+    ], [], message);
   }
 }

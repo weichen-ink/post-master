@@ -556,7 +556,6 @@ export class VaultScanner {
         options.onProgress?.(i + 1, assets.length, asset.filename);
         const buf = await this.app.vault.readBinary(asset.file);
         const bytes = new Uint8Array(buf);
-        asset.bytes = bytes;
         asset.byteLength = bytes.byteLength;
         asset.sha1 = computeGitBlobSha1(bytes);
       }
