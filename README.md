@@ -1,54 +1,65 @@
-# 信使（Post Master）
+# 📮 信使（Post Master）
 
-简体中文 | [English](./README.en.md)
+**简体中文** · [English](./README.en.md) · [配套站点模板](https://github.com/weichen-ink/post-master-template) · [问题反馈](https://github.com/weichen-ink/post-master/issues)
 
-**信使（Post Master）** 是一款专为 Obsidian 写作者打造的发布插件，配套开源站点模板 [post-master-template](https://github.com/weichen-ink/post-master-template) 使用，让你无需离开 Obsidian，即可完成笔记排版、预览与一键发布。
-
----
-
-## 适合谁用
-
-- **用 Obsidian 写作，想把笔记发布成个人博客或数字花园的人**：不折腾 Git 命令和终端，写完即发。
-- **重视隐私边界的创作者**：知识库里只有显式标记 `share: true` 的笔记和它引用的附件才会被发布，其余私有笔记永不离开本地。
-- **希望“所见即所得”的排版控**：在 Obsidian 里直接插入并预览分栏、折叠面板、相册、书签卡片、视频嵌入等组件，渲染效果与线上网站保持一致。
+> **让 Obsidian 笔记直达你的个人网站** — 无需离开编辑器，一站完成笔记排版、预览与一键发布。
 
 ---
 
-## 核心功能
+## 🎯 适合谁用
 
-- **白名单精准发布**：仅同步 Frontmatter 中包含 `share: true` 的笔记，自动按 `type`（`post` / `page` / `book`）归类到对应栏目，并自动收集引用的图片与附件。
-- **单篇直发 & 批量同步**：支持当前笔记一键发布（未开启分享时会弹窗确认），也支持全库增量比对、批量同步与孤立文件清理。
-- **可视化排版组件**：内置右键菜单与组件插入器，在实时预览与阅读视图中原生渲染双栏/三栏、折叠面板、图文混排、相册、卡片组、书签卡片、按钮与 YouTube/Bilibili 视频。
-- **站内配置远程校对**：在插件内直接编辑网站名称、导航、社交链接、评论与页脚，打开页面自动拉取远程仓库配置并实时提示差异，一键更新生效。
-- **桌面与移动端可用**：基于 GitHub REST API 同步，不依赖本地 Git；令牌使用 Obsidian 原生钥匙串安全存储；桌面端另支持本地导出测试。
+| 场景 | 痛点 | 信使的解决方式 |
+| --- | --- | --- |
+| ✍️ **博客 / 数字花园作者** | 写完笔记还要切终端、复制图片、跑 Git 命令 | 在 Obsidian 内一键发布，自动推送并触发站点构建 |
+| 🔒 **重视隐私边界的写作者** | 知识库混放私人笔记与公开文章，担心误发布 | **白名单机制**：仅带 `share: true` 的笔记和其引用附件才会上传 |
+| 🎨 **追求所见即所得的排版控** | 写完分栏、相册、视频短代码看不到实际效果 | 编辑器实时预览与阅读视图原生渲染，与线上站点样式一致 |
 
 ---
 
-## 新手快速配置
+## ✨ 核心功能
 
-### 1. 准备网站仓库
-前往 [post-master-template](https://github.com/weichen-ink/post-master-template)，点击右上角 **Use this template** 创建你自己的网站仓库，并接入 Vercel / Cloudflare Pages / GitHub Pages 自动部署。
+- **🛡️ 白名单精准发布**：仅同步 Frontmatter 标记 `share: true` 的笔记，自动按 `type` 路由到对应栏目，并只收集被引用的图片与附件。
+- **⚡ 单篇直发 & 全库批量同步**：支持当前笔记一键发布（未开启分享时弹窗确认）；也支持全库增量对比、批量同步与孤立文件清理。
+- **🧩 可视化排版组件**：内置右键菜单与组件插入器，原生预览 8 类组件——双栏/三栏、折叠面板、图文混排、相册、卡片组、书签卡片、按钮与 YouTube/Bilibili 视频。
+- **⚙️ 网站设置自动校对**：在插件内直接管理网站名称、导航、社交链接、评论与页脚，打开页面即自动拉取远程配置并高亮差异项，一键更新。
+- **📱 桌面 & 移动端通用**：纯 GitHub REST API 同步（不依赖本地 Git），令牌存于 Obsidian 原生钥匙串；桌面端额外支持导出到本地文件夹测试。
+
+### 笔记归类方式
+
+| Frontmatter `type` | 对应栏目 | 说明 |
+| --- | --- | --- |
+| 留空或 `post` | 📝 文章（`posts`） | 默认类型，展示在文章列表与首页 |
+| `page` | 📄 独立页面（`pages`） | 适用于关于页、友链页等固定页面 |
+| `book` | 📚 书架（`books`） | 归档在看、想看、已读书籍卡片 |
+
+---
+
+## 🚀 新手快速配置
+
+### 1. 创建你的网站仓库
+前往 [post-master-template](https://github.com/weichen-ink/post-master-template)，点击右上角 **Use this template** 创建自己的站点仓库，并接入 Vercel / Cloudflare Pages / GitHub Pages 自动部署。
 
 ### 2. 安装并启用插件
-在 Obsidian 中安装 **信使（Post Master）** 并启用（手动安装可将 Release 中的 `main.js`、`manifest.json`、`styles.css` 放入 `.obsidian/plugins/post-master/`）。
+在 Obsidian 中安装并启用 **Post Master（信使）**（手动安装可将 [Releases](https://github.com/weichen-ink/post-master/releases) 中的 `main.js`、`manifest.json`、`styles.css` 放入 `.obsidian/plugins/post-master/`）。
 
-### 3. 连接 GitHub 仓库
-1. 在 GitHub 生成一个 Fine-grained Personal Access Token，选择刚创建的网站仓库，授予 **Contents（读写）** 权限（如需自动接收模板更新 PR，再勾选 **Pull requests（读写）**）。
-2. 打开 Obsidian **设置 → Post Master → GitHub 连接**，填入：
-   - **仓库所有者**（你的 GitHub 用户名）
-   - **仓库名称**（刚创建的站点仓库名）
-   - **发布分支**（默认 `main`）
-   - **GitHub 访问令牌**
-3. 点击 **测试连接**，确认显示可写入。
+### 3. 配置 GitHub 连接
+1. 在 GitHub 生成一个 Fine-grained Personal Access Token，仅授权你刚创建的网站仓库：
+
+| 权限项 | 级别 | 用途 |
+| --- | --- | --- |
+| **Contents** | Read and write | 必填，用于发布笔记、附件与网站配置 |
+| **Pull requests** | Read and write | 可选，用于一键创建模板更新 PR |
+
+2. 打开 Obsidian **设置 → Post Master → GitHub 连接**，依次填写 **仓库所有者**、**仓库名称**、**发布分支**（默认 `main`）和 **GitHub 访问令牌**，点击 **测试** 确认可写入。
 
 ### 4. 发布第一篇笔记
-打开任意笔记，点击左侧栏的 **信使** 图标打开工作台，点击 **发布笔记**（插件会自动为你写入 `share: true` 并推送到仓库），等待站点自动构建完成即可访问。
+打开任意笔记，点击左侧栏的 **信使** 图标打开工作台 → 点击 **发布笔记**（插件会自动补全 `share: true` 并推送），等待网站自动构建完成即可访问。
 
-> 详细使用教程与排版语法文档将在后续补充。
+> 💡 详细使用教程与排版组件语法文档将在后续补充。
 
 ---
 
-## 相关链接
+## 🔗 相关链接
 
 - 配套站点模板：[post-master-template](https://github.com/weichen-ink/post-master-template)
 - 问题反馈与建议：[GitHub Issues](https://github.com/weichen-ink/post-master/issues)
