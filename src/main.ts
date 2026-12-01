@@ -9,8 +9,11 @@ import {
 import { PostMasterSyncEngine } from './core/sync-engine';
 import { buildLiveNoteUrl, resolveNoteSlug } from './core/url-helper';
 import {
+  generateShortcodeSnippet,
   InsertDirectiveModal,
+  insertSnippetIntoEditor,
   populateEditorInsertMenu,
+  type ShortcodeInsertType,
 } from './directives/inserter';
 import { createDirectiveLivePreviewExtension } from './directives/live-preview';
 import { TemplateUpdater } from './core/template-updater';
@@ -22,6 +25,24 @@ import { ConfirmEnableShareModal, PostMasterHubModal } from './ui/hub-modal';
 import { openModalSafely } from './ui/navigation';
 import { PostMasterSettingTab } from './ui/settings-tab';
 import { SiteStatsModal } from './ui/stats-modal';
+
+const SHORTCODE_COMMANDS: Array<{
+  id: string;
+  type: ShortcodeInsertType;
+  labelKey: TranslationKey;
+  icon: string;
+  quickInsert?: boolean;
+}> = [
+  { id: 'insert-columns-2', type: 'columns2', labelKey: 'insTypeColumns2', icon: 'columns-2', quickInsert: true },
+  { id: 'insert-columns-3', type: 'columns3', labelKey: 'insTypeColumns3', icon: 'columns-3', quickInsert: true },
+  { id: 'insert-collapse', type: 'collapse', labelKey: 'insTypeCollapse', icon: 'chevrons-up-down', quickInsert: true },
+  { id: 'insert-video', type: 'video', labelKey: 'insTypeVideo', icon: 'video' },
+  { id: 'insert-media', type: 'media', labelKey: 'insTypeMedia', icon: 'image' },
+  { id: 'insert-gallery', type: 'gallery', labelKey: 'insTypeGallery', icon: 'layout-grid' },
+  { id: 'insert-bookmark', type: 'bookmark', labelKey: 'insTypeBookmark', icon: 'bookmark' },
+  { id: 'insert-cards', type: 'cards', labelKey: 'insTypeCards', icon: 'credit-card' },
+  { id: 'insert-button', type: 'button', labelKey: 'insTypeButton', icon: 'mouse-pointer-click' },
+];
 
 const COMMAND_TITLE_KEYS: Array<[string, TranslationKey]> = [
   ['open-hub', 'cmdOpenHub'],
@@ -109,6 +130,12 @@ export default class PostMasterPlugin extends Plugin {
           cmdRegistry[fullId].name = this.t(titleKey);
         }
       }
+      for (const item of SHORTCODE_COMMANDS) {
+        const fullId = `${this.manifest.id}:${item.id}`;
+        if (cmdRegistry[fullId]) {
+          cmdRegistry[fullId].name = `${this.t('insInsertBtn')}：${this.t(item.labelKey)}`;
+        }
+      }
     }
     this.app.workspace.updateOptions?.();
   }
@@ -126,8 +153,8 @@ export default class PostMasterPlugin extends Plugin {
     if (!show) return;
 
     // Clean up any stale ribbon elements left behind by hot-reload before creating one
-    if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
-      document.querySelectorAll('.side-dock-ribbon-action.pm-ribbon-btn').forEach((el) => el.remove());
+    if (typeof document !== 'undefined' && typeof document.getElementsByClassName === 'function') {
+      Array.from(document.getElementsByClassName('pm-ribbon-btn')).forEach((el) => el.remove());
     }
 
     const btn = this.addRibbonIcon('send', 'Post Master', () => {
@@ -200,14 +227,52 @@ export default class PostMasterPlugin extends Plugin {
         void openModalSafely(new InsertDirectiveModal(this.app, this, editor, 'columns2'));
       },
     });
+
+    for (const item of SHORTCODE_COMMANDS) {
+      const sep = this.locale === 'zh' ? '：' : ': ';
+      this.addCommand({
+        id: item.id,
+        name: `${this.t('insInsertBtn')}${sep}${this.t(item.labelKey)}`,
+        icon: item.icon,
+        editorCallback: (editor: Editor) => {
+          if (item.quickInsert) {
+            const snippet = generateShortcodeSnippet(
+              item.type,
+              editor.getSelection(),
+              {},
+              this.t.bind(this)
+            );
+            insertSnippetIntoEditor(editor, snippet, true);
+            return;
+          }
+          void openModalSafely(new InsertDirectiveModal(this.app, this, editor, item.type));
+        },
+      });
+    }
   }
 
   private registerMenus(): void {
-    // 1. File Explorer Context Menu
+    // 1. File Explorer & Note Header "..." More Options Menu
     this.registerEvent(
       this.app.workspace.on('file-menu', (menu, abstractFile) => {
         if (!(abstractFile instanceof TFile) || abstractFile.extension !== 'md') {
           return;
+        }
+
+        if (this.settings.enableEditorContextMenu !== false) {
+          const mdView =
+            typeof this.app.workspace.getActiveViewOfType === 'function'
+              ? this.app.workspace.getActiveViewOfType(MarkdownView)
+              : null;
+          const activeEditor =
+            mdView && mdView.file?.path === abstractFile.path && mdView.getMode?.() !== 'preview'
+              ? mdView.editor
+              : this.app.workspace.getActiveFile()?.path === abstractFile.path
+                ? this.app.workspace.activeEditor?.editor || null
+                : null;
+          if (activeEditor) {
+            populateEditorInsertMenu(menu, activeEditor, this);
+          }
         }
 
         if (this.syncEngine.getActiveMode()) {

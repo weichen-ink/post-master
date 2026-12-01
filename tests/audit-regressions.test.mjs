@@ -455,9 +455,23 @@ test('i18n & UI regressions: auto locale detects English host, legacy token migr
   await new Promise((r) => setImmediate(r));
   const hubModal = openedModals[openedModals.length - 1];
 
-  // Immediately navigate into SiteStatsModal BEFORE background verify resolves
+  // While repoVerified is false, repo-dependent Hub cards must be disabled (greyed out)
   const hubCards = hubModal.contentEl.querySelectorAll('button.pm-hub-card');
-  await hubCards[4].onclick({ preventDefault() {}, stopPropagation() {} });
+  assert.equal(hubCards[0].disabled, true); // Publish note
+  assert.equal(hubCards[1].disabled, true); // Copy link
+  assert.equal(hubCards[3].disabled, true); // Batch sync
+  assert.equal(hubCards[4].disabled, true); // Site stats
+  assert.equal(hubCards[5].disabled, false); // Plugin settings
+
+  // Open a child view inside navigator BEFORE background verify resolves
+  await hubModal.navigator.show({
+    app,
+    modalEl: hubModal.modalEl,
+    contentEl: hubModal.contentEl,
+    onOpen() {},
+    onClose() {},
+    close() {},
+  });
   const activeChildBefore = hubModal.navigator.child;
   assert.ok(activeChildBefore);
 
@@ -676,4 +690,73 @@ test('SiteConfigPage auto-fetches remote on open, shows live field diffs, and cl
   const syncedActions = settingTab.containerEl.querySelector('.pm-site-cfg-actions').querySelectorAll('button');
   assert.equal(syncedActions[0].textContent, '重新校对');
   assert.equal(syncedActions[1].disabled, true);
+});
+
+test('Hub button state matrix: unconfigured, local-no-path, local-ready (overrides offline GitHub), and copy-link gating', async () => {
+  const openedModals = [];
+  const { PluginClass } = loadCompiledPlugin({
+    isMobile: false,
+    allowDesktopFs: true,
+    language: 'zh',
+    onModalOpen: (m) => openedModals.push(m),
+    requestUrlImpl: async () => ({ status: 500, headers: {}, json: { message: 'offline' }, text: '' }),
+  });
+
+  const { vault, metadataCache } = createMockVault({
+    'note.md': '# Hello',
+  });
+  const activeFile = vault.getAbstractFileByPath('note.md');
+  const mockEditor = {
+    getSelection: () => '',
+    replaceSelection() {},
+    getCursor: () => ({ line: 0, ch: 0 }),
+    getLine: () => '',
+    replaceRange() {},
+    focus() {},
+  };
+  const app = {
+    vault,
+    metadataCache,
+    secretStorage: { getSecret: () => 'ghp_tok', setSecret() {} },
+    workspace: {
+      activeEditor: { editor: mockEditor },
+      getActiveFile: () => activeFile,
+      on: () => ({}),
+      updateOptions: () => {},
+    },
+  };
+
+  const plugin = new PluginClass(app, { id: 'post-master', name: 'Post Master', version: '1.0.2' });
+  await plugin.onload();
+  const openHub = async () => {
+    plugin._commands.find((c) => c.id === 'open-hub').callback();
+    await new Promise((r) => setImmediate(r));
+    const modal = openedModals[openedModals.length - 1];
+    const cards = modal.contentEl.querySelectorAll('button.pm-hub-card');
+    const status = modal.modalEl.querySelector('.pm-hub-status')?.textContent || '';
+    return { modal, cards, status };
+  };
+
+  // 1. Local export toggled ON without path -> warns missing folder, target cards disabled, insert & settings enabled
+  plugin.settings.enableLocalExport = true;
+  plugin.settings.localTemplatePath = '';
+  const s1 = await openHub();
+  assert.match(s1.status, /本地导出未设置目录/);
+  assert.deepEqual(s1.cards.map((c) => c.disabled), [true, true, false, true, true, false]);
+
+  // 2. Local export ON with path (even when GitHub is configured & offline!) -> local mode active!
+  // Publish, Insert, Batch Sync, Site Stats, Settings enabled; Copy Link disabled until siteUrlOverride is set
+  plugin.settings.githubOwner = 'demo';
+  plugin.settings.githubRepo = 'site';
+  plugin.settings.repoVerified = false;
+  plugin.settings.localTemplatePath = '/tmp/post-master-template';
+  plugin.settings.siteUrlOverride = '';
+  const s2 = await openHub();
+  assert.match(s2.status, /本地导出/);
+  assert.deepEqual(s2.cards.map((c) => c.disabled), [false, true, false, false, false, false]);
+
+  // 3. Local export ON with path + siteUrlOverride set -> Copy Link unlocks too!
+  plugin.settings.siteUrlOverride = 'https://preview.example.com';
+  const s3 = await openHub();
+  assert.deepEqual(s3.cards.map((c) => c.disabled), [false, false, false, false, false, false]);
 });

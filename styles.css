@@ -20,6 +20,10 @@
   width: 100%;
 }
 
+.pm-ui.pm-insert-dialog {
+  --pm-content-width: 460px;
+}
+
 .pm-ui .modal-content {
   padding: 16px 20px 20px;
   max-height: 82dvh;
@@ -42,15 +46,17 @@
   outline: none;
 }
 
-.pm-modal-close,
-.pm-module-back-btn {
+.pm-ui .pm-modal-nav button.pm-modal-close {
+  position: static;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex: 0 0 30px;
   width: 30px;
   height: 30px;
   min-height: 30px;
   padding: 0;
+  margin: 0;
   border: 0;
   border-radius: 8px;
   background: transparent;
@@ -59,8 +65,12 @@
   cursor: pointer;
 }
 
-.pm-modal-close:hover,
-.pm-module-back-btn:hover {
+.pm-modal-nav svg {
+  width: 16px;
+  height: 16px;
+}
+
+.pm-ui .pm-modal-nav button.pm-modal-close:hover {
   background: var(--background-secondary);
   color: var(--text-normal);
 }
@@ -1107,7 +1117,7 @@ button.pm-hub-card:not(:disabled):hover .pm-hub-card-icon {
 @container pm-settings (max-width: 420px) {
   .pm-settings .pm-settings-section > .setting-item {
     flex-wrap: wrap;
-    column-gap: 12px;
+    gap: 8px 12px;
   }
 
   .pm-settings-section .setting-item-info {

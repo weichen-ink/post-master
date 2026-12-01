@@ -26,9 +26,12 @@ function loadDesktopNodeApis(): { fs: NodeFsPromises; path: NodePath } {
     throw new Error('Local directory export is only supported on Desktop.');
   }
   // Indirect dynamic require so mobile bundles never evaluate Node builtins at plugin load time
-  const req: ((id: string) => any) | undefined =
-    typeof (globalThis as any).require === 'function'
-      ? (globalThis as any).require
+  const winReq = (typeof window !== 'undefined'
+    ? (window as unknown as { require?: (id: string) => unknown }).require
+    : undefined);
+  const req: ((id: string) => unknown) | undefined =
+    typeof winReq === 'function'
+      ? winReq
       : typeof require === 'function'
         ? require
         : undefined;

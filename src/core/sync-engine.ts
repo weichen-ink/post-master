@@ -13,7 +13,7 @@ import type {
 import { GitHubApiClient, type AtomicUploadInput, type RemoteTreeEntry, type RepoVerifyResult } from './github-client';
 import { computeGitBlobSha1 } from './hash';
 import { normalizeSiteConfig } from './site-config';
-import type { LocalTemplateBackend } from './local-exporter';
+import { LocalTemplateBackend } from './local-exporter';
 import { isPathInExcludedFolders, parseExcludedFolderPrefixes, VaultScanner } from './scanner';
 import { buildLiveNoteUrl, normalizeContentBaseDir } from './url-helper';
 
@@ -112,8 +112,8 @@ export class PostMasterSyncEngine {
   }
 
   getActiveMode(): 'github' | 'local' | null {
-    if (this.hasGitHubConfig()) return 'github';
     if (this.hasLocalConfig()) return 'local';
+    if (this.hasGitHubConfig()) return 'github';
     return null;
   }
 
@@ -130,7 +130,6 @@ export class PostMasterSyncEngine {
 
   createLocalBackend(): LocalTemplateBackend {
     if (__POST_MASTER_LOCAL_EXPORT__ && !Platform?.isMobile) {
-      const { LocalTemplateBackend } = require('./local-exporter') as typeof import('./local-exporter');
       const s = this.getSettings();
       return new LocalTemplateBackend(s.localTemplatePath, s.contentBaseDir);
     }

@@ -12,11 +12,76 @@ export interface LivePreviewHostBridge {
   saveBookmarkCache: () => Promise<void> | void;
 }
 
+interface CMSelectionRange {
+  from: number;
+  to: number;
+}
+
+interface CMEditorState {
+  doc: { length: number; toString(): string };
+  selection?: { ranges?: CMSelectionRange[] };
+  field?: (field: unknown, required?: boolean) => unknown;
+}
+
+interface CMEditorView {
+  state: CMEditorState;
+  posAtDOM?: (node: Node) => number;
+  dispatch: (tr: { selection: { anchor: number }; scrollIntoView: boolean }) => void;
+  focus: () => void;
+}
+
+interface CMTransaction {
+  startState: CMEditorState;
+  state: CMEditorState;
+  docChanged?: boolean;
+  selection?: unknown;
+  reconfigured?: boolean;
+}
+
+interface CMDecorationSet {
+  readonly _opaque?: never;
+}
+
+interface CMRangeSetBuilder {
+  add(from: number, to: number, value: unknown): void;
+  finish(): CMDecorationSet;
+}
+
+interface CMWidgetType {
+  eq(other: CMWidgetType): boolean;
+  toDOM(view: CMEditorView): HTMLElement;
+  destroy(): void;
+  ignoreEvent(event: Event): boolean;
+}
+
+interface CMStateModule {
+  StateField: {
+    define(spec: {
+      create(state: CMEditorState): CMDecorationSet;
+      update(decos: CMDecorationSet, tr: CMTransaction): CMDecorationSet;
+      provide: (field: unknown) => unknown;
+    }): unknown;
+  };
+  RangeSetBuilder: new () => CMRangeSetBuilder;
+}
+
+interface CMViewModule {
+  Decoration: {
+    replace(spec: { widget: CMWidgetType; block: boolean }): unknown;
+  };
+  EditorView: {
+    decorations: {
+      from(field: unknown): unknown;
+    };
+  };
+  WidgetType: new () => CMWidgetType;
+}
+
 /**
  * Check whether an Obsidian CodeMirror EditorState is currently in Live Preview mode.
  * Returns `false` when the user switches the editor into raw Source Mode!
  */
-export function isEditorStateInLivePreview(state: any): boolean {
+export function isEditorStateInLivePreview(state: CMEditorState | null | undefined): boolean {
   if (!editorLivePreviewField || typeof state?.field !== 'function') {
     return true;
   }
@@ -31,10 +96,10 @@ export function isEditorStateInLivePreview(state: any): boolean {
   return true;
 }
 
-function resolveEditorSourcePath(state: any, fallbackApp: App): string {
+function resolveEditorSourcePath(state: CMEditorState, fallbackApp: App): string {
   if (editorInfoField && typeof state?.field === 'function') {
     try {
-      const info = state.field(editorInfoField, false);
+      const info = state.field(editorInfoField, false) as { file?: { path?: string } } | null | undefined;
       if (info?.file?.path) {
         return String(info.file.path);
       }
@@ -45,18 +110,28 @@ function resolveEditorSourcePath(state: any, fallbackApp: App): string {
   return fallbackApp.workspace?.getActiveFile?.()?.path || '';
 }
 
+function loadOptionalModule<T>(id: string): T | null {
+  try {
+    const winReq = (typeof window !== 'undefined'
+      ? (window as unknown as { require?: (mod: string) => unknown }).require
+      : undefined);
+    const loader = typeof winReq === 'function' ? winReq : typeof require === 'function' ? require : null;
+    if (!loader) return null;
+    return loader(id) as T;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Build a CodeMirror 6 StateField extension that renders Post Master shortcodes
  * as block widgets in Live Preview (and yields raw Markdown in Source Mode or when cursor overlaps).
  */
-export function createDirectiveLivePreviewExtension(bridge: LivePreviewHostBridge): any[] {
-  let cmState: any;
-  let cmView: any;
+export function createDirectiveLivePreviewExtension(bridge: LivePreviewHostBridge): unknown[] {
+  const cmState = loadOptionalModule<CMStateModule>('@codemirror/state');
+  const cmView = loadOptionalModule<CMViewModule>('@codemirror/view');
 
-  try {
-    cmState = require('@codemirror/state');
-    cmView = require('@codemirror/view');
-  } catch {
+  if (!cmState || !cmView) {
     // Graceful no-op in non-CM6 unit test environments
     return [];
   }
@@ -75,7 +150,8 @@ export function createDirectiveLivePreviewExtension(bridge: LivePreviewHostBridg
       this.sourcePath = sourcePath;
     }
 
-    eq(other: ShortcodeBlockWidget): boolean {
+    eq(other: CMWidgetType): boolean {
+      if (!(other instanceof ShortcodeBlockWidget)) return false;
       // Compare content + sourcePath only (NOT from/to offsets) so typing above a shortcode
       // never destroys active video iframes or collapses open <details> blocks!
       return (
@@ -84,7 +160,7 @@ export function createDirectiveLivePreviewExtension(bridge: LivePreviewHostBridg
       );
     }
 
-    toDOM(view: any): HTMLElement {
+    toDOM(view: CMEditorView): HTMLElement {
       if (this.component) {
         this.component.unload();
         this.component = null;
@@ -143,7 +219,7 @@ export function createDirectiveLivePreviewExtension(bridge: LivePreviewHostBridg
     }
   }
 
-  function buildDecorations(state: any) {
+  function buildDecorations(state: CMEditorState): CMDecorationSet {
     const builder = new RangeSetBuilder();
     if (!bridge.isEnabled()) {
       return builder.finish();
@@ -154,7 +230,7 @@ export function createDirectiveLivePreviewExtension(bridge: LivePreviewHostBridg
       return builder.finish();
     }
 
-    const docText: string = state.doc.toString();
+    const docText = state.doc.toString();
     if (!docText.includes('::')) {
       return builder.finish();
     }
@@ -165,7 +241,7 @@ export function createDirectiveLivePreviewExtension(bridge: LivePreviewHostBridg
     }
 
     const sourcePath = resolveEditorSourcePath(state, bridge.app);
-    const selectionRanges: Array<{ from: number; to: number }> = state.selection?.ranges || [];
+    const selectionRanges = state.selection?.ranges ?? [];
 
     for (const block of blocks) {
       if (block.from < 0 || block.to > docText.length || block.from > block.to) {
@@ -190,10 +266,10 @@ export function createDirectiveLivePreviewExtension(bridge: LivePreviewHostBridg
   }
 
   const field = StateField.define({
-    create(state: any) {
+    create(state: CMEditorState) {
       return buildDecorations(state);
     },
-    update(decos: any, tr: any) {
+    update(decos: CMDecorationSet, tr: CMTransaction) {
       const prevLP = isEditorStateInLivePreview(tr.startState);
       const nextLP = isEditorStateInLivePreview(tr.state);
       if (tr.docChanged || tr.selection || tr.reconfigured || prevLP !== nextLP) {
@@ -201,7 +277,7 @@ export function createDirectiveLivePreviewExtension(bridge: LivePreviewHostBridg
       }
       return decos;
     },
-    provide: (f: any) => EditorView.decorations.from(f),
+    provide: (f: unknown) => EditorView.decorations.from(f),
   });
 
   return [field];

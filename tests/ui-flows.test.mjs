@@ -95,7 +95,7 @@ test('Compiled main.js loads on Mobile (zero Node fs/path requires), navigates H
   };
 
   await plugin.onload();
-  assert.equal(plugin._commands.length, 6);
+  assert.equal(plugin._commands.length, 15);
   assert.equal(plugin._settingTabs.length, 1);
 
   // 1. Test Editor Right-Click Context Menu inserts Shortcode

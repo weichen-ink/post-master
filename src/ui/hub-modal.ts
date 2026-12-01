@@ -1,4 +1,4 @@
-import { MarkdownView, Notice, setIcon, type App, type Editor, type TFile } from 'obsidian';
+import { MarkdownView, Notice, Platform, setIcon, type App, type Editor, type TFile } from 'obsidian';
 import { InsertDirectiveModal } from '../directives/inserter';
 import type { TranslationKey } from '../i18n';
 import type PostMasterPlugin from '../main';
@@ -99,8 +99,17 @@ export class PostMasterHubModal extends PostMasterModal {
 
     const hasGithub = this.plugin.syncEngine.hasGitHubConfig();
     const hasLocal = this.plugin.syncEngine.hasLocalConfig();
+    const localToggleWithoutPath = Boolean(
+      __POST_MASTER_LOCAL_EXPORT__ &&
+        !Platform?.isMobile &&
+        this.plugin.settings.enableLocalExport &&
+        !this.plugin.settings.localTemplatePath.trim()
+    );
     const isRemoteReady = Boolean(hasGithub && this.plugin.settings.repoVerified);
-    const isTargetReady = isRemoteReady || (!hasGithub && hasLocal);
+    const isTargetReady = hasLocal || isRemoteReady;
+    const canCopyLiveUrl = hasLocal
+      ? Boolean(this.plugin.settings.siteUrlOverride.trim())
+      : isRemoteReady;
 
     const openSettings = () =>
       nav.leave(async () => {
@@ -193,7 +202,9 @@ export class PostMasterHubModal extends PostMasterModal {
       return pillBtn;
     };
 
-    if (hasGithub) {
+    if (hasLocal) {
+      renderOnlinePill(t('statusLocalOnly'));
+    } else if (hasGithub) {
       let offlinePillBtn: HTMLButtonElement | null = null;
       if (isRemoteReady) {
         renderOnlinePill(t('statusOnline'));
@@ -241,15 +252,18 @@ export class PostMasterHubModal extends PostMasterModal {
           }
         }).catch(() => {});
       }
-    } else if (hasLocal) {
-      renderOnlinePill(t('statusLocalOnly'));
     } else {
       const setupBtn = statusSlot.createEl('button', {
         cls: 'pm-hub-status is-offline',
-        attr: { type: 'button', title: t('hubConnectHint') },
+        attr: {
+          type: 'button',
+          title: localToggleWithoutPath ? t('setLocalPathDesc') : t('hubConnectHint'),
+        },
       });
       setupBtn.createSpan({ cls: 'pm-hub-status-dot', attr: { 'aria-hidden': 'true' } });
-      setupBtn.createSpan({ text: t('statusNotConfigured') });
+      setupBtn.createSpan({
+        text: localToggleWithoutPath ? t('statusLocalPathMissing') : t('statusNotConfigured'),
+      });
       setupBtn.onclick = () => void openSettings();
     }
 
@@ -292,8 +306,14 @@ export class PostMasterHubModal extends PostMasterModal {
           {
             icon: 'link',
             titleKey: 'actCopyLiveUrl',
-            disabled: !isMdOpen,
-            disabledReason: !isMdOpen ? t('hubOpenNoteHint') : '',
+            disabled: !isMdOpen || !canCopyLiveUrl,
+            disabledReason: !canCopyLiveUrl
+              ? hasLocal
+                ? t('hubCopyLocalHint')
+                : t('hubConnectHint')
+              : !isMdOpen
+                ? t('hubOpenNoteHint')
+                : '',
             run: async () => {
               if (!activeFile) return;
               await this.plugin.copyLiveUrlForNote(activeFile);
@@ -330,6 +350,8 @@ export class PostMasterHubModal extends PostMasterModal {
           {
             icon: 'bar-chart-3',
             titleKey: 'actSiteStats',
+            disabled: !isTargetReady,
+            disabledReason: !isTargetReady ? t('hubConnectHint') : '',
             run: () => nav.show(new SiteStatsModal(this.app, this.plugin)),
           },
         ],

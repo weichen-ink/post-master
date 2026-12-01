@@ -166,9 +166,10 @@ async function renderMarkdownInto(
   if (typeof MarkdownRenderer?.render === 'function') {
     await MarkdownRenderer.render(ctx.app, trimmed, targetEl, ctx.sourcePath, ctx.component);
     // Ensure internal WikiLinks inside custom containers open properly in Live Preview & Reading View
-    if (typeof targetEl.querySelectorAll === 'function') {
-      const internalLinks = targetEl.querySelectorAll('a.internal-link');
-      internalLinks.forEach((node: any) => {
+    if (typeof targetEl.getElementsByTagName === 'function') {
+      const links = Array.from(targetEl.getElementsByTagName('a'));
+      for (const node of links) {
+        if (!node.classList.contains('internal-link')) continue;
         node.onclick = (e: MouseEvent) => {
           e.preventDefault();
           e.stopPropagation();
@@ -181,7 +182,7 @@ async function renderMarkdownInto(
             );
           }
         };
-      });
+      }
     }
   } else {
     targetEl.createEl('p', { text: trimmed });

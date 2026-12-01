@@ -102,11 +102,11 @@ export class GitHubApiClient {
     return fullPath;
   }
 
-  private async request(
+  private async request<T = unknown>(
     method: string,
     endpoint: string,
     body?: unknown
-  ): Promise<{ status: number; json: any; headers: Record<string, string> }> {
+  ): Promise<{ status: number; json: T; headers: Record<string, string> }> {
     const url = endpoint.startsWith('https://')
       ? endpoint
       : `https://api.github.com${endpoint}`;
@@ -205,7 +205,10 @@ export class GitHubApiClient {
     }
 
     try {
-      const repoRes = await this.request(
+      const repoRes = await this.request<{
+        default_branch?: string;
+        permissions?: { push?: boolean; admin?: boolean; maintain?: boolean };
+      }>(
         'GET',
         `/repos/${encodeURIComponent(this.owner)}/${encodeURIComponent(this.repo)}`
       );
@@ -288,7 +291,7 @@ export class GitHubApiClient {
           committer?: { date?: string };
           author?: { date?: string };
         };
-      }>(`/repos/${this.owner}/${this.repo}/commits/${encodeBranchRefPath(this.branch)}`);
+      }>('GET', this.repoEndpoint(`/commits/${encodeURIComponent(this.branch)}`));
       const sha = typeof res.json?.sha === 'string' ? res.json.sha : '';
       if (!sha) return null;
       const fullMessage = typeof res.json?.commit?.message === 'string' ? res.json.commit.message : '';
@@ -331,9 +334,9 @@ export class GitHubApiClient {
   }
 
   async getBranchHead(): Promise<GitSnapshot> {
-    let refRes;
+    let refRes: { json?: { object?: { sha?: string } } };
     try {
-      refRes = await this.request(
+      refRes = await this.request<{ object?: { sha?: string } }>(
         'GET',
         `/repos/${encodeURIComponent(this.owner)}/${encodeURIComponent(this.repo)}/git/ref/heads/${this.encodeBranchRef()}`
       );
@@ -361,7 +364,10 @@ export class GitHubApiClient {
 
   async getLatestReleaseTag(): Promise<string | null> {
     try {
-      const { json } = await this.request('GET', this.repoEndpoint('/releases/latest'));
+      const { json } = await this.request<{ draft?: boolean; prerelease?: boolean; tag_name?: string }>(
+        'GET',
+        this.repoEndpoint('/releases/latest')
+      );
       return !json?.draft && !json?.prerelease && typeof json?.tag_name === 'string' ? json.tag_name : null;
     } catch (error) {
       if (error instanceof Error && error.message.startsWith('GitHub API 404:')) {
@@ -373,7 +379,10 @@ export class GitHubApiClient {
   }
 
   async getReleaseCommit(tag: string): Promise<GitSnapshot> {
-    const { json } = await this.request('GET', this.repoEndpoint(`/commits/${encodeURIComponent(tag)}`));
+    const { json } = await this.request<{ sha?: string; commit?: { tree?: { sha?: string } } }>(
+      'GET',
+      this.repoEndpoint(`/commits/${encodeURIComponent(tag)}`)
+    );
     const commitSha = json?.sha;
     const treeSha = json?.commit?.tree?.sha;
     if (!commitSha || !treeSha) throw new Error(`Could not read the commit for release ${tag}.`);
@@ -381,14 +390,20 @@ export class GitHubApiClient {
   }
 
   private async getCommitSnapshot(commitSha: string): Promise<GitSnapshot> {
-    const { json } = await this.request('GET', this.repoEndpoint(`/git/commits/${encodeURIComponent(commitSha)}`));
+    const { json } = await this.request<{ tree?: { sha?: string } }>(
+      'GET',
+      this.repoEndpoint(`/git/commits/${encodeURIComponent(commitSha)}`)
+    );
     const treeSha = json?.tree?.sha;
     if (!treeSha) throw new Error(`Could not resolve base tree SHA for commit ${commitSha}`);
     return { commitSha, treeSha };
   }
 
   async getFullTree(snapshot: GitSnapshot): Promise<GitTreeFile[]> {
-    const { json } = await this.request('GET', this.repoEndpoint(`/git/trees/${snapshot.treeSha}?recursive=1`));
+    const { json } = await this.request<{ truncated?: boolean; tree?: GitTreeFile[] }>(
+      'GET',
+      this.repoEndpoint(`/git/trees/${snapshot.treeSha}?recursive=1`)
+    );
     if (json?.truncated || !Array.isArray(json?.tree)) {
       throw new Error('GitHub could not return a complete repository tree.');
     }
@@ -396,11 +411,14 @@ export class GitHubApiClient {
   }
 
   async copyBlobFrom(source: GitHubApiClient, sha: string): Promise<void> {
-    const { json } = await source.request('GET', source.repoEndpoint(`/git/blobs/${encodeURIComponent(sha)}`));
+    const { json } = await source.request<{ encoding?: string; content?: string }>(
+      'GET',
+      source.repoEndpoint(`/git/blobs/${encodeURIComponent(sha)}`)
+    );
     if (json?.encoding !== 'base64' || typeof json?.content !== 'string') {
       throw new Error('GitHub could not read a template file.');
     }
-    const result = await this.request('POST', this.repoEndpoint('/git/blobs'), {
+    const result = await this.request<{ sha?: string }>('POST', this.repoEndpoint('/git/blobs'), {
       content: json.content.replace(/\s/g, ''),
       encoding: 'base64',
     });
@@ -409,19 +427,24 @@ export class GitHubApiClient {
 
   private pullRequestUrl(number: unknown): string {
     if (!Number.isSafeInteger(number) || Number(number) < 1) throw new Error('Invalid pull request number.');
-    return `https://github.com/${encodeURIComponent(this.owner)}/${encodeURIComponent(this.repo)}/pull/${number}`;
+    return `https://github.com/${encodeURIComponent(this.owner)}/${encodeURIComponent(this.repo)}/pull/${String(number)}`;
   }
 
   async findUpdatePullRequest(head: string): Promise<string | null> {
     const query = new URLSearchParams({ state: 'open', head: `${this.owner}:${head}`, base: this.branch });
-    const { json } = await this.request('GET', this.repoEndpoint(`/pulls?${query}`));
-    return json?.length ? this.pullRequestUrl(json[0].number) : null;
+    const { json } = await this.request<Array<{ number?: number }>>(
+      'GET',
+      this.repoEndpoint(`/pulls?${query.toString()}`)
+    );
+    return Array.isArray(json) && json.length ? this.pullRequestUrl(json[0].number) : null;
   }
 
   async findOpenTemplateUpdate(prefix: string): Promise<string | null> {
     for (let page = 1; ; page++) {
       const query = new URLSearchParams({ state: 'open', base: this.branch, per_page: '100', page: String(page) });
-      const { json } = await this.request('GET', this.repoEndpoint(`/pulls?${query}`));
+      const { json } = await this.request<
+        Array<{ number?: number; head?: { ref?: string; repo?: { full_name?: string } } }>
+      >('GET', this.repoEndpoint(`/pulls?${query.toString()}`));
       if (!Array.isArray(json)) throw new Error('GitHub could not list open pull requests.');
       const match = json.find((pr) =>
         pr.head?.repo?.full_name?.toLowerCase() === `${this.owner}/${this.repo}`.toLowerCase() &&
@@ -444,7 +467,7 @@ export class GitHubApiClient {
 
     let treeSha = snapshot.treeSha;
     for (let start = 0; start < changes.length; start += MAX_TREE_ENTRIES_PER_COMMIT) {
-      const { json } = await this.request('POST', this.repoEndpoint('/git/trees'), {
+      const { json } = await this.request<{ sha: string }>('POST', this.repoEndpoint('/git/trees'), {
         base_tree: treeSha,
         tree: changes.slice(start, start + MAX_TREE_ENTRIES_PER_COMMIT),
       });
@@ -453,7 +476,7 @@ export class GitHubApiClient {
     const { commitSha: current } = await this.getBranchHead();
     if (current !== snapshot.commitSha) throw new Error('The publish branch changed. Check for updates again.');
 
-    const { json: commit } = await this.request('POST', this.repoEndpoint('/git/commits'), {
+    const { json: commit } = await this.request<{ sha: string }>('POST', this.repoEndpoint('/git/commits'), {
       message: title,
       tree: treeSha,
       parents: [snapshot.commitSha],
@@ -462,13 +485,19 @@ export class GitHubApiClient {
       await this.request('POST', this.repoEndpoint('/git/refs'), { ref: `refs/heads/${head}`, sha: commit.sha });
     } catch (error) {
       if (!(error instanceof Error) || !error.message.startsWith('GitHub API 422:')) throw error;
-      const prior = await this.request('GET', this.repoEndpoint(`/git/ref/heads/${encodeRepoPathSegments(head)}`));
-      const { json } = await this.request('GET', this.repoEndpoint(`/git/commits/${prior.json.object.sha}`));
+      const prior = await this.request<{ object: { sha: string } }>(
+        'GET',
+        this.repoEndpoint(`/git/ref/heads/${encodeRepoPathSegments(head)}`)
+      );
+      const { json } = await this.request<{ tree?: { sha?: string }; parents?: Array<{ sha?: string }> }>(
+        'GET',
+        this.repoEndpoint(`/git/commits/${prior.json.object.sha}`)
+      );
       if (json?.tree?.sha !== treeSha || json?.parents?.[0]?.sha !== snapshot.commitSha) throw error;
     }
 
     try {
-      const { json } = await this.request('POST', this.repoEndpoint('/pulls'), {
+      const { json } = await this.request<{ number?: number }>('POST', this.repoEndpoint('/pulls'), {
         title, body, head, base: this.branch,
       });
       return this.pullRequestUrl(json?.number);
@@ -486,7 +515,7 @@ export class GitHubApiClient {
     for (const col of collections) {
       const dirPath = `${this.prefix}${MANAGED_COLLECTION_DIRS[col]}`;
       try {
-        const res = await this.request(
+        const res = await this.request<Array<{ type?: string; path?: string; sha?: string; size?: number }>>(
           'GET',
           `/repos/${encodeURIComponent(this.owner)}/${encodeURIComponent(this.repo)}/contents/${encodeRepoPathSegments(dirPath)}?ref=${encodeURIComponent(commitSha)}`
         );
@@ -529,7 +558,10 @@ export class GitHubApiClient {
     entries: Map<string, RemoteTreeEntry>;
   }> {
     const { commitSha, treeSha } = await this.getBranchHead();
-    const treeRes = await this.request(
+    const treeRes = await this.request<{
+      truncated?: boolean;
+      tree?: Array<{ type?: string; path?: string; sha?: string; size?: number }>;
+    }>(
       'GET',
       `/repos/${encodeURIComponent(this.owner)}/${encodeURIComponent(this.repo)}/git/trees/${treeSha}?recursive=1`
     );
@@ -631,7 +663,7 @@ export class GitHubApiClient {
             ? { content: item.content, encoding: 'utf-8' }
             : { content: uint8ToBase64(item.bytes || new Uint8Array(0)), encoding: 'base64' };
 
-        const blobRes = await this.request(
+        const blobRes = await this.request<{ sha: string }>(
           'POST',
           `/repos/${encodeURIComponent(this.owner)}/${encodeURIComponent(this.repo)}/git/blobs`,
           payload
@@ -671,7 +703,7 @@ export class GitHubApiClient {
       );
       const chunkSuffix = totalChunks > 1 ? ` (${c + 1}/${totalChunks})` : '';
 
-      const newTreeRes = await this.request(
+      const newTreeRes = await this.request<{ sha: string }>(
         'POST',
         `/repos/${encodeURIComponent(this.owner)}/${encodeURIComponent(this.repo)}/git/trees`,
         {
@@ -686,7 +718,7 @@ export class GitHubApiClient {
     }
 
     // 3. Create one atomic commit and advance branch ref once
-    const newCommitRes = await this.request(
+    const newCommitRes = await this.request<{ sha: string }>(
       'POST',
       `/repos/${encodeURIComponent(this.owner)}/${encodeURIComponent(this.repo)}/git/commits`,
       {
@@ -716,7 +748,7 @@ export class GitHubApiClient {
   ): Promise<{ source: string; sha: string } | null> {
     const fullPath = this.validateJsonRepoPath(relativeRepoPath);
     try {
-      const res = await this.request(
+      const res = await this.request<{ content?: string; sha?: string; encoding?: string; type?: string }>(
         'GET',
         `/repos/${encodeURIComponent(this.owner)}/${encodeURIComponent(this.repo)}/contents/${encodeRepoPathSegments(fullPath)}?ref=${encodeURIComponent(ref)}`
       );
@@ -764,7 +796,7 @@ export class GitHubApiClient {
       payload.sha = shaToUse;
     }
 
-    const res = await this.request(
+    const res = await this.request<{ content?: { sha?: string } }>(
       'PUT',
       `/repos/${encodeURIComponent(this.owner)}/${encodeURIComponent(this.repo)}/contents/${encodeRepoPathSegments(fullPath)}`,
       payload

@@ -198,7 +198,13 @@ export class InsertDirectiveModal extends PostMasterModal {
   }
 
   onOpen(): void {
+    this.modalEl?.addClass?.('pm-insert-dialog');
     this.renderForm();
+  }
+
+  onClose(): void {
+    this.modalEl?.removeClass?.('pm-insert-dialog');
+    this.contentEl.empty();
   }
 
   private renderForm(): void {
@@ -239,6 +245,19 @@ export class InsertDirectiveModal extends PostMasterModal {
       this.selectedType = typeSelect.value as ShortcodeInsertType;
       this.renderForm();
     };
+
+    const descKeys: Record<ShortcodeInsertType, TranslationKey> = {
+      columns2: 'insDescColumns2',
+      columns3: 'insDescColumns3',
+      collapse: 'insDescCollapse',
+      video: 'insDescVideo',
+      media: 'insDescMedia',
+      gallery: 'insDescGallery',
+      bookmark: 'insDescBookmark',
+      cards: 'insDescCards',
+      button: 'insDescButton',
+    };
+    box.createDiv({ cls: 'pm-form-hint', text: t(descKeys[this.selectedType]) });
 
     const state: Record<string, string | boolean> = {};
     const fieldsContainer = box.createDiv({ cls: 'pm-form-fields' });
