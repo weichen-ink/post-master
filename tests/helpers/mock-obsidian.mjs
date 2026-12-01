@@ -28,7 +28,19 @@ export class MockElement {
     this.oninput = null;
     this.onchange = null;
     this.onkeydown = null;
+    this._listeners = new Map();
     this.isConnected = true;
+  }
+
+  addEventListener(type, fn) {
+    if (!this._listeners.has(type)) this._listeners.set(type, []);
+    this._listeners.get(type).push(fn);
+  }
+
+  dispatchEvent(type, evt = {}) {
+    for (const fn of this._listeners.get(type) || []) {
+      fn(evt);
+    }
   }
 
   get className() {
@@ -370,6 +382,7 @@ export function loadCompiledPlugin({
       this._settingTabs = [];
       this._postProcessors = [];
       this._ribbons = [];
+      this._hoverLinkSources = [];
       this._savedData = null;
     }
     async loadData() {
@@ -395,6 +408,9 @@ export function loadCompiledPlugin({
     registerEditorExtension() {}
     registerMarkdownPostProcessor(fn) {
       this._postProcessors.push(fn);
+    }
+    registerHoverLinkSource(id, info) {
+      this._hoverLinkSources.push({ id, info });
     }
   }
 

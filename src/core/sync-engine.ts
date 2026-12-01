@@ -366,7 +366,6 @@ export class PostMasterSyncEngine {
 
     for (const [repoPath, remote] of remoteEntries.entries()) {
       if (!desiredPaths.has(repoPath) &&
-          this.ownsPath(target.ownershipScope, remote) &&
           (remote.isNote || scan.warnings.length === 0)) {
         toDelete.push({
           action: 'delete',
@@ -706,5 +705,32 @@ export class PostMasterSyncEngine {
       await target.local!.writeJsonFile(SITE_CONFIG_PATH, config, expectedSha);
     }
     this.cacheSiteLinks(target.key, config);
+  }
+
+  async uploadSiteAsset(
+    kind: 'logo' | 'watermark-light' | 'watermark-dark',
+    bytes: Uint8Array,
+    ext: string,
+    preferredMode?: 'github' | 'local'
+  ): Promise<string> {
+    const cleanExt = ext.toLowerCase().replace(/^\./, '');
+    if (!['png', 'jpg', 'jpeg', 'webp', 'svg'].includes(cleanExt)) {
+      throw new Error(`Unsupported image format: .${cleanExt}`);
+    }
+    const mode = preferredMode || this.getActiveMode();
+    if (!mode) throw new Error('No publishing target configured');
+    const relPath =
+      kind === 'logo'
+        ? `src/assets/site-logo.${cleanExt}`
+        : kind === 'watermark-light'
+          ? `src/assets/watermark/wm-light.${cleanExt}`
+          : `src/assets/watermark/wm-dark.${cleanExt}`;
+    const target = this.getTarget(mode);
+    if (target.client) {
+      await target.client.writeSiteAssetFile(relPath, bytes, `chore(assets): update ${kind} via Post Master`);
+    } else {
+      await target.local!.writeSiteAssetFile(relPath, bytes);
+    }
+    return `/${relPath}`;
   }
 }

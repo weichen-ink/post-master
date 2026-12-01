@@ -13,6 +13,7 @@ import { settingRow, settingsSection } from './settings-layout';
 const DIFF_FIELD_LABELS: Record<SiteConfigDiffField, TranslationKey> = {
   title: 'siteCfgSiteTitle',
   siteUrl: 'siteCfgSiteUrl',
+  'branding.logo': 'siteCfgSiteLogo',
   language: 'siteCfgLanguage',
   description: 'siteCfgDescription',
   author: 'siteCfgAuthor',
@@ -64,9 +65,11 @@ export class SiteConfigPage {
     this.target = this.plugin.syncEngine.getSiteConfigTarget();
     const drafts = this.plugin.settings.siteConfigDrafts;
     const targetDraft = drafts?.[this.target?.key ?? 'unconfigured'];
-    const saved = targetDraft ?? drafts?.unconfigured;
+    const allSaved = drafts ? Object.values(drafts).filter((entry) => Boolean(entry?.config)) : [];
+    const latestOtherDraft = allSaved.length > 0 ? allSaved[allSaved.length - 1] : undefined;
+    const saved = targetDraft ?? drafts?.unconfigured ?? latestOtherDraft;
     this.hadSavedDraft = Boolean(saved);
-    this.adoptedUnconfigured = Boolean(this.target && !targetDraft && saved);
+    this.adoptedUnconfigured = Boolean(this.target && !targetDraft && drafts?.unconfigured);
     const baseline = normalizeSiteConfig(saved?.baseline).config;
     this.draft = {
       baseline,
@@ -103,10 +106,9 @@ export class SiteConfigPage {
       this.draftSaveTimer = null;
     }
     const key = this.target?.key ?? 'unconfigured';
-    const drafts = {
-      ...this.plugin.settings.siteConfigDrafts,
-      [key]: JSON.parse(JSON.stringify(this.draft)) as SiteConfigDraft,
-    };
+    const drafts = { ...this.plugin.settings.siteConfigDrafts };
+    delete drafts[key];
+    drafts[key] = JSON.parse(JSON.stringify(this.draft)) as SiteConfigDraft;
     if (this.adoptedUnconfigured) delete drafts.unconfigured;
     this.plugin.settings.siteConfigDrafts = drafts;
     await this.plugin.saveSettings();
@@ -215,7 +217,6 @@ export class SiteConfigPage {
   private async syncWithRemote(autoOnOpen = false): Promise<void> {
     if (!this.target) return;
     const { mode, key } = this.target;
-    const beforeSnapshot = JSON.stringify(this.draft.config);
 
     this.syncing = true;
     this.customNotice = null;
@@ -247,25 +248,10 @@ export class SiteConfigPage {
       this.remoteConfig = normalizeSiteConfig(current.config).config;
       const diffs = diffSiteConfigs(this.draft.config, this.remoteConfig);
 
+      // Never auto-overwrite local settings (including initial defaults or settings
+      // carried over from another repository). Only compare and display diffs; pulling
+      // remote values requires an explicit user click + confirmation.
       if (autoOnOpen) {
-        const userEditedDuringFetch = beforeSnapshot !== JSON.stringify(this.draft.config);
-        const hadLocalEdits =
-          this.hadSavedDraft && diffSiteConfigs(this.draft.config, this.draft.baseline).length > 0;
-
-        if (!userEditedDuringFetch && !hadLocalEdits) {
-          this.draft = {
-            config: normalizeSiteConfig(current.config).config,
-            baseline: normalizeSiteConfig(current.config).config,
-            hasBaseline: true,
-          };
-          this.hadSavedDraft = true;
-          await this.saveDraft();
-          if (this.isClosed) return;
-          this.syncing = false;
-          this.renderEditor();
-          return;
-        }
-
         this.syncing = false;
         this.updateToolbar();
         return;
@@ -436,6 +422,66 @@ export class SiteConfigPage {
         input.setValue(value).setPlaceholder(placeholder).onChange(onChange);
       });
 
+    const vaultImages = (this.plugin.app.vault?.getFiles?.() ?? [])
+      .filter((f) => ['png', 'jpg', 'jpeg', 'webp', 'svg'].includes((f.extension || '').toLowerCase()))
+      .slice(0, 80);
+
+    const createAssetField = (
+      parent: HTMLElement,
+      emoji: string,
+      key: TranslationKey,
+      description: TranslationKey,
+      value: string,
+      placeholder: string,
+      kind: 'logo' | 'watermark-light' | 'watermark-dark',
+      onChange: (next: string) => void
+    ) => {
+      let textInputEl: HTMLInputElement | null = null;
+      const setting = row(parent, emoji, key, description).addText((input) => {
+        textInputEl = input.inputEl;
+        input.inputEl.setAttribute('aria-label', t(key));
+        input.setValue(value).setPlaceholder(placeholder).onChange(onChange);
+      });
+      if (vaultImages.length > 0) {
+        setting.addDropdown((drop) => {
+          drop.addOption('', t('siteCfgUploadVaultImg'));
+          for (const img of vaultImages) {
+            drop.addOption(img.path, img.name);
+          }
+          drop.setValue('').onChange((selectedPath) => {
+            if (!selectedPath) return;
+            drop.setValue('');
+            if (!this.target) {
+              new Notice(t('siteCfgUploadNeedTarget'));
+              return;
+            }
+            const file = vaultImages.find((f) => f.path === selectedPath);
+            if (!file) return;
+            const targetMode = this.target.mode;
+            new Notice(t('siteCfgUploadingImg'));
+            void (async () => {
+              try {
+                const buf = await this.plugin.app.vault.readBinary(file);
+                const repoPath = await this.plugin.syncEngine.uploadSiteAsset(
+                  kind,
+                  new Uint8Array(buf),
+                  file.extension,
+                  targetMode
+                );
+                if (textInputEl) textInputEl.value = repoPath;
+                onChange(repoPath);
+                new Notice(t('siteCfgUploadedImg', { path: repoPath }));
+              } catch (err: unknown) {
+                const msg = err instanceof Error ? err.message : String(err);
+                new Notice(`${t('siteCfgSaveError')} ${msg}`);
+              }
+            })();
+          });
+        });
+      }
+      return setting;
+    };
+
     // 1. General / Basic Info
     const basicBox = section('siteCfgSecBasic', '🪪');
     createField(basicBox, '🏷️', 'siteCfgSiteTitle', cfg.title, (v) => {
@@ -446,6 +492,19 @@ export class SiteConfigPage {
       cfg.siteUrl = v.trim();
       this.onLocalChange();
     }, 'https://blog.example.com');
+    createAssetField(
+      basicBox,
+      '🖼️',
+      'siteCfgSiteLogo',
+      'siteCfgSiteLogoDesc',
+      cfg.branding.logo ?? '',
+      'https://... / /src/assets/site-logo.png',
+      'logo',
+      (v) => {
+        cfg.branding.logo = v.trim();
+        this.onLocalChange();
+      }
+    );
     row(basicBox, '🌍', 'siteCfgLanguage', 'siteCfgLanguageHint').addDropdown((select) =>
       select
         .addOption('zh', '简体中文')
@@ -750,15 +809,86 @@ export class SiteConfigPage {
       this.onLocalChange();
     });
 
-    const watermark = (cfg.watermark ??= { enabled: false, text: '', minWidth: 1000 });
+    const watermark = (cfg.watermark ??= {
+      enabled: false,
+      type: 'text',
+      position: 'bottom-right',
+      opacity: 0.65,
+      scale: 0.16,
+      margin: 24,
+      minWidth: 1000,
+      text: '',
+      image: '',
+      imageDark: '',
+      autoContrast: true,
+      color: '#ffffff',
+      colorDark: '#111827',
+    });
+    watermark.type = watermark.type === 'image' || watermark.type === 'tile' ? watermark.type : 'text';
+    watermark.position = watermark.position || 'bottom-right';
+    watermark.opacity = watermark.opacity ?? 0.65;
+    watermark.scale = watermark.scale ?? 0.16;
+    watermark.margin = watermark.margin ?? 24;
+    watermark.minWidth = watermark.minWidth ?? 1000;
+    watermark.autoContrast = watermark.autoContrast !== false;
+    watermark.color = watermark.color || '#ffffff';
+    watermark.colorDark = watermark.colorDark || '#111827';
+    watermark.image = watermark.image ?? '';
+    watermark.imageDark = watermark.imageDark ?? '';
+
+    let wmDetailsEl: HTMLElement | null = null;
+    let wmTextGroupEl: HTMLElement | null = null;
+    let wmImageGroupEl: HTMLElement | null = null;
+    let wmPosGroupEl: HTMLElement | null = null;
+
+    const syncWatermarkGroups = () => {
+      const enabled = Boolean(watermark.enabled);
+      const isImage = watermark.type === 'image';
+      const isTile = watermark.type === 'tile';
+      if (wmDetailsEl) {
+        if (enabled) wmDetailsEl.removeClass('pm-hidden');
+        else wmDetailsEl.addClass('pm-hidden');
+      }
+      if (wmTextGroupEl) {
+        if (!isImage) wmTextGroupEl.removeClass('pm-hidden');
+        else wmTextGroupEl.addClass('pm-hidden');
+      }
+      if (wmImageGroupEl) {
+        if (isImage) wmImageGroupEl.removeClass('pm-hidden');
+        else wmImageGroupEl.addClass('pm-hidden');
+      }
+      if (wmPosGroupEl) {
+        if (!isTile) wmPosGroupEl.removeClass('pm-hidden');
+        else wmPosGroupEl.addClass('pm-hidden');
+      }
+    };
+
     row(integrations, '🖼️', 'siteCfgWatermarkEnable').addToggle((toggle) =>
       toggle.setValue(watermark.enabled).onChange((value) => {
         watermark.enabled = value;
+        syncWatermarkGroups();
         this.onLocalChange();
       })
     );
+
+    wmDetailsEl = integrations.createDiv({ cls: 'pm-settings-subrows' });
+
+    row(wmDetailsEl, '🧩', 'siteCfgWatermarkType').addDropdown((select) =>
+      select
+        .addOption('text', t('siteCfgWmTypeText'))
+        .addOption('image', t('siteCfgWmTypeImage'))
+        .addOption('tile', t('siteCfgWmTypeTile'))
+        .setValue(watermark.type ?? 'text')
+        .onChange((value) => {
+          watermark.type = value === 'image' || value === 'tile' ? value : 'text';
+          syncWatermarkGroups();
+          this.onLocalChange();
+        })
+    );
+
+    wmTextGroupEl = wmDetailsEl.createDiv({ cls: 'pm-settings-subrows' });
     createField(
-      integrations,
+      wmTextGroupEl,
       '✏️',
       'siteCfgWatermarkText',
       watermark.text,
@@ -769,6 +899,94 @@ export class SiteConfigPage {
       '',
       'siteCfgWatermarkTextDesc'
     );
+    createField(wmTextGroupEl, '🎨', 'siteCfgWmColor', watermark.color, (v) => {
+      watermark.color = v.trim() || '#ffffff';
+      this.onLocalChange();
+    }, '#ffffff');
+    createField(wmTextGroupEl, '🎨', 'siteCfgWmColorDark', watermark.colorDark, (v) => {
+      watermark.colorDark = v.trim() || '#111827';
+      this.onLocalChange();
+    }, '#111827');
+
+    wmImageGroupEl = wmDetailsEl.createDiv({ cls: 'pm-settings-subrows' });
+    createAssetField(
+      wmImageGroupEl,
+      '🖼️',
+      'siteCfgWmImage',
+      'siteCfgWmImageDesc',
+      watermark.image,
+      'https://... / /src/assets/watermark/wm-light.png',
+      'watermark-light',
+      (v) => {
+        watermark.image = v.trim();
+        this.onLocalChange();
+      }
+    );
+    createAssetField(
+      wmImageGroupEl,
+      '🌑',
+      'siteCfgWmImageDark',
+      'siteCfgWmImageDarkDesc',
+      watermark.imageDark,
+      'https://... / /src/assets/watermark/wm-dark.png',
+      'watermark-dark',
+      (v) => {
+        watermark.imageDark = v.trim();
+        this.onLocalChange();
+      }
+    );
+
+    wmPosGroupEl = wmDetailsEl.createDiv({ cls: 'pm-settings-subrows' });
+    row(wmPosGroupEl, '📍', 'siteCfgWmPosition').addDropdown((select) =>
+      select
+        .addOption('bottom-right', t('siteCfgWmPosBR'))
+        .addOption('bottom-left', t('siteCfgWmPosBL'))
+        .addOption('top-right', t('siteCfgWmPosTR'))
+        .addOption('top-left', t('siteCfgWmPosTL'))
+        .addOption('center', t('siteCfgWmPosCenter'))
+        .setValue(watermark.position ?? 'bottom-right')
+        .onChange((value) => {
+          watermark.position = value as NonNullable<SiteConfigData['watermark']>['position'];
+          this.onLocalChange();
+        })
+    );
+    createField(wmPosGroupEl, '📐', 'siteCfgWmScale', String(watermark.scale), (v) => {
+      const n = parseFloat(v);
+      if (Number.isFinite(n)) watermark.scale = Math.min(0.5, Math.max(0.05, n));
+      this.onLocalChange();
+    }, '0.16');
+    createField(wmPosGroupEl, '📏', 'siteCfgWmMargin', String(watermark.margin), (v) => {
+      const n = parseInt(v, 10);
+      if (Number.isFinite(n) && n >= 0) watermark.margin = n;
+      this.onLocalChange();
+    }, '24');
+
+    createField(wmDetailsEl, '💧', 'siteCfgWmOpacity', String(watermark.opacity), (v) => {
+      const n = parseFloat(v);
+      if (Number.isFinite(n)) watermark.opacity = Math.min(1, Math.max(0.05, n));
+      this.onLocalChange();
+    }, '0.65');
+    createField(
+      wmDetailsEl,
+      '📏',
+      'siteCfgWmMinWidth',
+      String(watermark.minWidth),
+      (v) => {
+        const n = parseInt(v, 10);
+        if (Number.isFinite(n) && n >= 0) watermark.minWidth = n;
+        this.onLocalChange();
+      },
+      '1000',
+      'siteCfgWmMinWidthDesc'
+    );
+    row(wmDetailsEl, '🌗', 'siteCfgWmAutoContrast', 'siteCfgWmAutoContrastDesc').addToggle((toggle) =>
+      toggle.setValue(watermark.autoContrast !== false).onChange((value) => {
+        watermark.autoContrast = value;
+        this.onLocalChange();
+      })
+    );
+
+    syncWatermarkGroups();
 
     // 8. Footer & Copyright
     const footer = section('siteCfgSecFooter', '🏷️');

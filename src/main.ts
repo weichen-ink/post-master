@@ -36,9 +36,9 @@ const SHORTCODE_COMMANDS: Array<{
   { id: 'insert-columns-2', type: 'columns2', labelKey: 'insTypeColumns2', icon: 'columns-2', quickInsert: true },
   { id: 'insert-columns-3', type: 'columns3', labelKey: 'insTypeColumns3', icon: 'columns-3', quickInsert: true },
   { id: 'insert-collapse', type: 'collapse', labelKey: 'insTypeCollapse', icon: 'chevrons-up-down', quickInsert: true },
-  { id: 'insert-video', type: 'video', labelKey: 'insTypeVideo', icon: 'video' },
   { id: 'insert-media', type: 'media', labelKey: 'insTypeMedia', icon: 'image' },
   { id: 'insert-gallery', type: 'gallery', labelKey: 'insTypeGallery', icon: 'layout-grid' },
+  { id: 'insert-video', type: 'video', labelKey: 'insTypeVideo', icon: 'video' },
   { id: 'insert-bookmark', type: 'bookmark', labelKey: 'insTypeBookmark', icon: 'bookmark' },
   { id: 'insert-cards', type: 'cards', labelKey: 'insTypeCards', icon: 'credit-card' },
   { id: 'insert-button', type: 'button', labelKey: 'insTypeButton', icon: 'mouse-pointer-click' },
@@ -90,6 +90,10 @@ export default class PostMasterPlugin extends Plugin {
     this.registerCommands();
     this.registerMenus();
     this.registerShortcodeEngines();
+    this.registerHoverLinkSource?.('post-master', {
+      display: 'Post Master',
+      defaultMod: false,
+    });
     if (this.syncEngine.hasGitHubConfig()) {
       void this.templateUpdater.check(this.syncEngine.createGitHubClient());
     }
@@ -133,7 +137,7 @@ export default class PostMasterPlugin extends Plugin {
       for (const item of SHORTCODE_COMMANDS) {
         const fullId = `${this.manifest.id}:${item.id}`;
         if (cmdRegistry[fullId]) {
-          cmdRegistry[fullId].name = `${this.t('insInsertBtn')}：${this.t(item.labelKey)}`;
+          cmdRegistry[fullId].name = this.t('cmdInsertItem', { name: this.t(item.labelKey) });
         }
       }
     }
@@ -229,10 +233,9 @@ export default class PostMasterPlugin extends Plugin {
     });
 
     for (const item of SHORTCODE_COMMANDS) {
-      const sep = this.locale === 'zh' ? '：' : ': ';
       this.addCommand({
         id: item.id,
-        name: `${this.t('insInsertBtn')}${sep}${this.t(item.labelKey)}`,
+        name: this.t('cmdInsertItem', { name: this.t(item.labelKey) }),
         icon: item.icon,
         editorCallback: (editor: Editor) => {
           if (item.quickInsert) {

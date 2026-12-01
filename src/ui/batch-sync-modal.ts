@@ -1,14 +1,34 @@
-import { Notice, setIcon, type App } from 'obsidian';
+import { Notice, setIcon, type App, type HoverParentLike, type HoverPopoverLike } from 'obsidian';
 import type PostMasterPlugin from '../main';
 import type { BatchSyncPlan, SyncDiffItem, SyncExecutionSummary } from '../types';
 import { createProgressWidget, PostMasterModal, returnOrClose } from './modal';
 import { moduleHeading } from './navigation';
 
+const previewParents = new WeakMap<object, HoverParentLike>();
+
+function getPreviewParent(owner: object): HoverParentLike {
+  let parent = previewParents.get(owner);
+  if (!parent) {
+    let current: HoverPopoverLike | null = null;
+    parent = {
+      get hoverPopover() {
+        return current;
+      },
+      set hoverPopover(popover: HoverPopoverLike | null) {
+        current = popover;
+        popover?.hoverEl?.addClass('pm-note-hover');
+      },
+    };
+    previewParents.set(owner, parent);
+  }
+  return parent;
+}
+
 export class BatchSyncModal extends PostMasterModal {
   plugin: PostMasterPlugin;
   private preferredMode?: 'github' | 'local';
   private plan: BatchSyncPlan | null = null;
-  private cleanRemoved = false;
+  private cleanRemoved = true;
   private activeScanAbort: (() => void) | null = null;
   private isClosed = false;
 
@@ -99,8 +119,27 @@ export class BatchSyncModal extends PostMasterModal {
       icon: 'cloud-upload',
     });
 
-    const summaryEl = contentEl.createDiv({
-      cls: 'pm-toolbar-row',
+    const effectiveDeleteCount = this.cleanRemoved ? plan.toDelete.length : 0;
+    const totalActionable = plan.toAdd.length + plan.toUpdate.length + effectiveDeleteCount;
+
+    const summaryBox = contentEl.createDiv({ cls: 'pm-section-box pm-batch-summary-card' });
+    const statRow = summaryBox.createDiv({ cls: 'pm-batch-stat-pills' });
+    const addPill = (cls: string, label: string, count: number) => {
+      const pill = statRow.createDiv({ cls: `pm-batch-stat-pill ${cls}` });
+      pill.createSpan({ cls: 'pm-batch-stat-num', text: String(count) });
+      pill.createSpan({ cls: 'pm-batch-stat-label', text: label });
+    };
+    addPill(
+      effectiveDeleteCount > 0 ? 'is-delete' : 'is-muted',
+      t('batchStatDelete'),
+      effectiveDeleteCount
+    );
+    addPill(plan.toUpdate.length > 0 ? 'is-update' : 'is-muted', t('batchStatUpdate'), plan.toUpdate.length);
+    addPill(plan.toAdd.length > 0 ? 'is-add' : 'is-muted', t('batchStatAdd'), plan.toAdd.length);
+    addPill('is-muted', t('batchStatSkip'), plan.unchangedCount);
+
+    summaryBox.createDiv({
+      cls: 'pm-batch-summary-sub',
       text: t('batchSummaryBar', {
         posts: plan.scanCounts.posts,
         pages: plan.scanCounts.pages,
@@ -109,7 +148,6 @@ export class BatchSyncModal extends PostMasterModal {
         unchanged: plan.unchangedCount,
       }),
     });
-    summaryEl.addClass('pm-summary-banner');
 
     if (plan.warnings.length > 0) {
       const warnBox = contentEl.createDiv({ cls: 'pm-section-box pm-warn-box' });
@@ -132,9 +170,6 @@ export class BatchSyncModal extends PostMasterModal {
         warnList.createDiv({ cls: 'pm-warn-item', text: `• ${text}` });
       }
     }
-
-    const effectiveDeleteCount = this.cleanRemoved ? plan.toDelete.length : 0;
-    const totalActionable = plan.toAdd.length + plan.toUpdate.length + effectiveDeleteCount;
 
     if (plan.toAdd.length === 0 && plan.toUpdate.length === 0 && plan.toDelete.length === 0) {
       contentEl.createDiv({ cls: 'pm-empty-state', text: t('batchUpToDate') });
@@ -167,7 +202,7 @@ export class BatchSyncModal extends PostMasterModal {
         const row = listBox.createDiv({ cls: 'pm-list-item' });
         const left = row.createDiv({ cls: 'pm-list-item-left' });
         this.renderBadge(left, item);
-        left.createSpan({ cls: 'pm-list-item-name', text: item.displayName });
+        const nameEl = left.createSpan({ cls: 'pm-list-item-name', text: item.displayName });
         if (item.deleteReason) {
           left.createSpan({
             text: t(item.deleteReason === 'unpublished-note' ? 'deleteUnpublishedNote' : 'deleteUnreferencedAsset'),
@@ -179,12 +214,26 @@ export class BatchSyncModal extends PostMasterModal {
           text: item.repoPath,
           title: item.repoPath,
         });
+        const vaultPath = item.sourceNote?.vaultPath ?? item.sourceAsset?.vaultPath ?? '';
+        if (vaultPath) {
+          row.addClass('pm-list-item-hoverable');
+          row.addEventListener('mouseenter', (event: MouseEvent) => {
+            this.app.workspace.trigger?.('hover-link', {
+              event,
+              source: 'post-master',
+              hoverParent: getPreviewParent(this),
+              targetEl: nameEl,
+              linktext: vaultPath,
+              sourcePath: '',
+            });
+          });
+        }
       }
     };
 
-    renderGroup(t('batchGroupAdd', { count: plan.toAdd.length }), plan.toAdd, 'is-add');
-    renderGroup(t('batchGroupUpdate', { count: plan.toUpdate.length }), plan.toUpdate, 'is-update');
     renderGroup(t('batchGroupDelete', { count: plan.toDelete.length }), plan.toDelete, 'is-delete');
+    renderGroup(t('batchGroupUpdate', { count: plan.toUpdate.length }), plan.toUpdate, 'is-update');
+    renderGroup(t('batchGroupAdd', { count: plan.toAdd.length }), plan.toAdd, 'is-add');
 
     const execProgress = createProgressWidget(contentEl, {
       initialText: '',
@@ -237,26 +286,43 @@ export class BatchSyncModal extends PostMasterModal {
 
     moduleHeading(this, contentEl, {
       titleKey: 'batchTitle',
-      icon: 'check-circle-2',
+      icon: 'cloud-upload',
     });
 
     const doneBox = contentEl.createDiv({ cls: 'pm-section-box pm-done-box' });
-    doneBox.createEl('h3', { text: t('batchDoneTitle') });
-    doneBox.createEl('p', {
-      text: t('batchDoneSummary', { added, updated, deleted }),
+
+    const hero = doneBox.createDiv({ cls: 'pm-done-hero' });
+    const badge = hero.createDiv({ cls: 'pm-done-badge' });
+    setIcon(badge, 'check-circle-2');
+    const heroText = hero.createDiv({ cls: 'pm-done-hero-text' });
+    heroText.createDiv({ cls: 'pm-done-title', text: t('batchDoneTitle') });
+    heroText.createDiv({
+      cls: 'pm-done-sub',
+      text: commitSha
+        ? t('pushPendingDeploy', { sha: commitSha.slice(0, 7) })
+        : t('batchDoneLocalSub'),
     });
 
-    if (commitSha) {
-      doneBox.createEl('p', { text: t('pushPendingDeploy', { sha: commitSha.slice(0, 7) }) });
-    }
+    const statRow = doneBox.createDiv({ cls: 'pm-batch-stat-pills pm-batch-stat-pills-3' });
+    const addPill = (cls: string, label: string, count: number) => {
+      const pill = statRow.createDiv({ cls: `pm-batch-stat-pill ${cls}` });
+      pill.createSpan({ cls: 'pm-batch-stat-num', text: String(count) });
+      pill.createSpan({ cls: 'pm-batch-stat-label', text: label });
+    };
+    addPill(deleted > 0 ? 'is-delete' : 'is-muted', t('batchDoneDelete'), deleted);
+    addPill(updated > 0 ? 'is-update' : 'is-muted', t('batchDoneUpdate'), updated);
+    addPill(added > 0 ? 'is-add' : 'is-muted', t('batchDoneAdd'), added);
+
     const btnRow = contentEl.createDiv({ cls: 'pm-btn-row' });
     if (commitSha) {
       const { githubOwner, githubRepo } = this.plugin.settings;
-      btnRow.createEl('a', {
-        text: t('viewCommit'),
+      const commitLink = btnRow.createEl('a', {
+        cls: 'pm-btn-link',
         href: `https://github.com/${encodeURIComponent(githubOwner.trim())}/${encodeURIComponent(githubRepo.trim())}/commit/${commitSha}`,
         attr: { target: '_blank', rel: 'noopener noreferrer' },
       });
+      setIcon(commitLink.createSpan({ cls: 'pm-btn-icon-left' }), 'git-commit-horizontal');
+      commitLink.createSpan({ text: t('viewCommit') });
     }
     const siteUrl = this.plugin.syncEngine.resolveEffectiveSiteUrl();
     if (siteUrl && /^https?:\/\//i.test(siteUrl) && siteUrl !== 'https://example.com') {
@@ -272,7 +338,7 @@ export class BatchSyncModal extends PostMasterModal {
 
     const closeBtn = btnRow.createEl('button', {
       cls: 'mod-cta',
-      text: t('closeBtn'),
+      text: this.fromHub ? t('backBtn') : t('closeBtn'),
       attr: { type: 'button' },
     });
     closeBtn.onclick = () => returnOrClose(this);

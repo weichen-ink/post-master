@@ -130,11 +130,35 @@ declare module 'obsidian' {
     readonly _opaque?: never;
   }
 
+  export interface HoverPopoverLike {
+    hoverEl?: HTMLElement;
+  }
+
+  export interface HoverParentLike {
+    hoverPopover: HoverPopoverLike | null;
+  }
+
+  export interface HoverLinkSourceInfo {
+    display: string;
+    defaultMod: boolean;
+  }
+
   export class Workspace {
     activeEditor?: { editor?: Editor | null };
     getActiveFile(): TFile | null;
     getActiveViewOfType<T>(type: new (...args: never[]) => T): T | null;
     openLinkText?(linktext: string, sourcePath: string, newLeaf?: boolean | string): Promise<void>;
+    trigger?(
+      name: 'hover-link',
+      data: {
+        event: MouseEvent;
+        source: string;
+        hoverParent: HoverParentLike;
+        targetEl: HTMLElement;
+        linktext: string;
+        sourcePath: string;
+      }
+    ): void;
     on(name: 'file-menu', callback: (menu: Menu, file: TAbstractFile, source: string) => unknown): EventRef;
     on(name: 'editor-menu', callback: (menu: Menu, editor: Editor, info: unknown) => unknown): EventRef;
     updateOptions(): void;
@@ -230,6 +254,7 @@ declare module 'obsidian' {
       postProcessor: (el: HTMLElement, ctx: MarkdownPostProcessorContext) => Promise<void> | void,
       sortOrder?: number
     ): unknown;
+    registerHoverLinkSource?(id: string, info: HoverLinkSourceInfo): void;
   }
 
   export class Modal {

@@ -112,6 +112,7 @@ export function mergeSiteConfigDraft(
 export type SiteConfigDiffField =
   | 'title'
   | 'siteUrl'
+  | 'branding.logo'
   | 'language'
   | 'description'
   | 'author'
@@ -132,6 +133,7 @@ export function diffSiteConfigs(local: SiteConfigData, remote: SiteConfigData): 
 
   if ((local.title ?? '') !== (remote.title ?? '')) diffs.push('title');
   if ((local.siteUrl ?? '') !== (remote.siteUrl ?? '')) diffs.push('siteUrl');
+  if ((local.branding?.logo ?? '') !== (remote.branding?.logo ?? '')) diffs.push('branding.logo');
   if ((local.language ?? 'zh') !== (remote.language ?? 'zh')) diffs.push('language');
   if ((local.description ?? '') !== (remote.description ?? '')) diffs.push('description');
   if ((local.author ?? '') !== (remote.author ?? '')) diffs.push('author');
@@ -175,8 +177,18 @@ export function diffSiteConfigs(local: SiteConfigData, remote: SiteConfigData): 
 
   const normWatermark = (cfg: SiteConfigData) => ({
     enabled: Boolean(cfg.watermark?.enabled),
-    text: cfg.watermark?.text ?? '',
+    type: cfg.watermark?.type ?? 'text',
+    position: cfg.watermark?.position ?? 'bottom-right',
+    opacity: cfg.watermark?.opacity ?? 0.65,
+    scale: cfg.watermark?.scale ?? 0.16,
+    margin: cfg.watermark?.margin ?? 24,
     minWidth: cfg.watermark?.minWidth ?? 1000,
+    text: cfg.watermark?.text ?? '',
+    image: cfg.watermark?.image ?? '',
+    imageDark: cfg.watermark?.imageDark ?? '',
+    autoContrast: cfg.watermark?.autoContrast !== false,
+    color: cfg.watermark?.color ?? '#ffffff',
+    colorDark: cfg.watermark?.colorDark ?? '#111827',
   });
   if (!same(normWatermark(local), normWatermark(remote))) diffs.push('watermark');
 

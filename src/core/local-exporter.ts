@@ -216,4 +216,15 @@ export class LocalTemplateBackend {
     const text = JSON.stringify(data, null, 2) + '\n';
     await fs.writeFile(absFile, text, { encoding: 'utf8', flag: current ? 'w' : 'wx' });
   }
+
+  async writeSiteAssetFile(relativeAssetPath: string, bytes: Uint8Array): Promise<void> {
+    await this.validateDirectory();
+    if (!/^src\/assets\/(?:site-logo|watermark\/wm-(?:light|dark))\.(?:png|jpe?g|webp|svg)$/i.test(relativeAssetPath)) {
+      throw new Error(`Security guard blocked site asset write: "${relativeAssetPath}"`);
+    }
+    const { fs, path } = loadDesktopNodeApis();
+    const absFile = this.resolveContainedPath(path, this.prefix + relativeAssetPath);
+    await fs.mkdir(path.dirname(absFile), { recursive: true });
+    await fs.writeFile(absFile, bytes);
+  }
 }

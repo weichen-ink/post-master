@@ -123,6 +123,8 @@ test('Compiled main.js loads on Mobile (zero Node fs/path requires), navigates H
   // Open SiteStatsModal inside HubNavigator (5th card: actSiteStats)
   await hubCards[4].onclick({ preventDefault() {}, stopPropagation() {} });
   assert.ok(hubModal.navigator.child);
+  assert.ok(!hubModal.navigator.child.contentEl.textContent.includes('❌'));
+  assert.ok(hubModal.navigator.child.contentEl.textContent.includes('远程仓库概况'));
   // Align with File Master: no back button in top-left heading of child pages
   assert.equal(hubModal.modalEl.querySelectorAll('.pm-module-back-btn').length, 0);
   hubModal.navigator.back();

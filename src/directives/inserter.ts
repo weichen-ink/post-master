@@ -224,21 +224,42 @@ export class InsertDirectiveModal extends PostMasterModal {
     typeRow.createEl('label', { cls: 'pm-form-label', text: t('insChooseType') });
     const typeSelect = typeRow.createEl('select', { cls: 'dropdown pm-form-input' });
 
-    const options: Array<[ShortcodeInsertType, TranslationKey]> = [
-      ['columns2', 'insTypeColumns2'],
-      ['columns3', 'insTypeColumns3'],
-      ['collapse', 'insTypeCollapse'],
-      ['video', 'insTypeVideo'],
-      ['media', 'insTypeMedia'],
-      ['gallery', 'insTypeGallery'],
-      ['bookmark', 'insTypeBookmark'],
-      ['cards', 'insTypeCards'],
-      ['button', 'insTypeButton'],
+    const groups: Array<{
+      labelKey: TranslationKey;
+      items: Array<[ShortcodeInsertType, TranslationKey]>;
+    }> = [
+      {
+        labelKey: 'insGroupText',
+        items: [
+          ['columns2', 'insTypeColumns2'],
+          ['columns3', 'insTypeColumns3'],
+          ['collapse', 'insTypeCollapse'],
+        ],
+      },
+      {
+        labelKey: 'insGroupMedia',
+        items: [
+          ['media', 'insTypeMedia'],
+          ['gallery', 'insTypeGallery'],
+          ['video', 'insTypeVideo'],
+        ],
+      },
+      {
+        labelKey: 'insGroupCard',
+        items: [
+          ['bookmark', 'insTypeBookmark'],
+          ['cards', 'insTypeCards'],
+          ['button', 'insTypeButton'],
+        ],
+      },
     ];
 
-    for (const [val, labelKey] of options) {
-      const opt = typeSelect.createEl('option', { value: val, text: t(labelKey) });
-      if (val === this.selectedType) opt.selected = true;
+    for (const group of groups) {
+      const optgroup = typeSelect.createEl('optgroup', { attr: { label: t(group.labelKey) } });
+      for (const [val, labelKey] of group.items) {
+        const opt = optgroup.createEl('option', { value: val, text: t(labelKey) });
+        if (val === this.selectedType) opt.selected = true;
+      }
     }
 
     typeSelect.onchange = () => {
@@ -485,16 +506,32 @@ export function populateEditorInsertMenu(
 
     sub.addSeparator?.();
 
-    const modalItems: Array<[ShortcodeInsertType, TranslationKey, string]> = [
-      ['video', 'insTypeVideo', 'video'],
+    const mediaItems: Array<[ShortcodeInsertType, TranslationKey, string]> = [
       ['media', 'insTypeMedia', 'image'],
       ['gallery', 'insTypeGallery', 'layout-grid'],
+      ['video', 'insTypeVideo', 'video'],
+    ];
+
+    for (const [type, labelKey, icon] of mediaItems) {
+      sub.addItem((subItem) => {
+        subItem
+          .setTitle(t(labelKey))
+          .setIcon(icon)
+          .onClick(() => {
+            void openModalSafely(new InsertDirectiveModal(plugin.app, plugin, editor, type));
+          });
+      });
+    }
+
+    sub.addSeparator?.();
+
+    const cardItems: Array<[ShortcodeInsertType, TranslationKey, string]> = [
       ['bookmark', 'insTypeBookmark', 'bookmark'],
       ['cards', 'insTypeCards', 'credit-card'],
       ['button', 'insTypeButton', 'mouse-pointer-click'],
     ];
 
-    for (const [type, labelKey, icon] of modalItems) {
+    for (const [type, labelKey, icon] of cardItems) {
       sub.addItem((subItem) => {
         subItem
           .setTitle(t(labelKey))

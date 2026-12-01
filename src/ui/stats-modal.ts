@@ -207,7 +207,7 @@ export class SiteStatsModal extends PostMasterModal {
     const counts = plan ? plan.scanCounts : fallbackScan!.counts;
     const warnings = plan ? plan.warnings : fallbackScan!.warnings;
     const target = this.plugin.syncEngine.getSiteConfigTarget();
-    const siteUrl = this.plugin.syncEngine.resolveSiteBaseUrl();
+    const siteUrl = this.plugin.syncEngine.resolveEffectiveSiteUrl();
 
     // 1. Remote Repository Overview Card
     const repoBox = contentEl.createDiv({ cls: 'pm-section-box' });

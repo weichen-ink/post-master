@@ -184,8 +184,18 @@ export interface SiteConfigData {
   };
   watermark?: {
     enabled: boolean;
-    text: string;
+    type?: 'text' | 'image' | 'tile';
+    position?: 'bottom-right' | 'bottom-left' | 'top-right' | 'top-left' | 'center';
+    opacity?: number;
+    scale?: number;
+    margin?: number;
     minWidth: number;
+    text: string;
+    image?: string;
+    imageDark?: string;
+    autoContrast?: boolean;
+    color?: string;
+    colorDark?: string;
   };
   dev?: {
     allowedHosts: string[];

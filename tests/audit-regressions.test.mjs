@@ -760,3 +760,162 @@ test('Hub button state matrix: unconfigured, local-no-path, local-ready (overrid
   const s3 = await openHub();
   assert.deepEqual(s3.cards.map((c) => c.disabled), [false, false, false, false, false, false]);
 });
+
+test('BatchSyncModal native hover preview: registers hover-link source and triggers hover-link with pm-note-hover z-index class', async () => {
+  const { vault, metadataCache } = createMockVault({
+    'Posts/hello.md': '---\nshare: true\ntitle: Hello\n---\nBody',
+  });
+  const openedModals = [];
+  const hoverCalls = [];
+  const { PluginClass } = loadCompiledPlugin({
+    language: 'zh',
+    onModalOpen: (m) => openedModals.push(m),
+  });
+
+  const app = {
+    vault,
+    metadataCache,
+    secretStorage: { getSecret: () => '', setSecret() {} },
+    workspace: {
+      getActiveFile: () => null,
+      on: () => ({}),
+      updateOptions: () => {},
+      trigger: (name, data) => {
+        if (name === 'hover-link') hoverCalls.push(data);
+      },
+    },
+  };
+
+  const plugin = new PluginClass(app, { id: 'post-master', name: 'Post Master', version: '1.0.3' });
+  await plugin.onload();
+  assert.deepEqual(plugin._hoverLinkSources, [
+    { id: 'post-master', info: { display: 'Post Master', defaultMod: false } },
+  ]);
+
+  plugin.syncEngine.buildBatchSyncPlan = async () => ({
+    mode: 'local',
+    scanCounts: { posts: 1, pages: 0, books: 0, assets: 0 },
+    unchangedCount: 0,
+    warnings: [],
+    toDelete: [
+      {
+        action: 'delete',
+        itemKind: 'note',
+        collection: 'posts',
+        repoPath: 'src/content/posts/old.md',
+        displayName: 'old.md',
+        deleteReason: 'unpublished-note',
+      },
+    ],
+    toUpdate: [],
+    toAdd: [
+      {
+        action: 'add',
+        itemKind: 'note',
+        collection: 'posts',
+        repoPath: 'src/content/posts/hello.md',
+        displayName: 'hello.md',
+        sourceNote: {
+          vaultPath: 'Posts/hello.md',
+          filename: 'hello.md',
+          collection: 'posts',
+          repoPath: 'src/content/posts/hello.md',
+          content: '',
+          sha: 'abc',
+        },
+      },
+    ],
+  });
+
+  plugin._commands.find((c) => c.id === 'batch-sync-notes').callback();
+  await new Promise((r) => setImmediate(r));
+  await new Promise((r) => setImmediate(r));
+
+  const modal = openedModals[openedModals.length - 1];
+  const rows = modal.contentEl.querySelectorAll('.pm-list-item');
+  assert.equal(rows.length, 2);
+  // First row is delete (no local vaultPath -> not hoverable); second row is add (hoverable)
+  assert.equal(rows[0].classList.contains('pm-list-item-hoverable'), false);
+  assert.equal(rows[1].classList.contains('pm-list-item-hoverable'), true);
+
+  rows[1].dispatchEvent('mouseenter', { type: 'mouseenter' });
+  assert.equal(hoverCalls.length, 1);
+  assert.equal(hoverCalls[0].source, 'post-master');
+  assert.equal(hoverCalls[0].linktext, 'Posts/hello.md');
+  assert.equal(hoverCalls[0].sourcePath, '');
+
+  const fakeHoverEl = new MockElement('div');
+  hoverCalls[0].hoverParent.hoverPopover = { hoverEl: fakeHoverEl };
+  assert.equal(fakeHoverEl.classList.contains('pm-note-hover'), true);
+});
+
+test('SiteConfigPage never auto-overwrites local config on open or after switching repositories', async () => {
+  const { normalizeSiteConfig } = loadInternalTsModule('src/core/site-config.ts');
+  const remoteByRepo = {
+    'demo/repo-a': { title: 'Repo A Remote', siteUrl: 'https://a.example.com', language: 'zh' },
+    'demo/repo-b': { title: 'Repo B Default Template', siteUrl: 'https://b.example.com', language: 'en' },
+  };
+  const { PluginClass } = loadCompiledPlugin({
+    language: 'zh',
+    requestUrlImpl: async ({ url, method = 'GET' }) => {
+      if (url.includes('/contents/site.config.json') && method === 'GET') {
+        const key = url.includes('repo-b') ? 'demo/repo-b' : 'demo/repo-a';
+        return {
+          status: 200,
+          headers: {},
+          json: {
+            sha: `sha-${key}`,
+            content: Buffer.from(JSON.stringify(remoteByRepo[key]), 'utf8').toString('base64'),
+          },
+          text: '',
+        };
+      }
+      return { status: 404, headers: {}, json: { message: 'Not Found' }, text: '' };
+    },
+  });
+
+  const { vault, metadataCache } = createMockVault({});
+  const app = {
+    vault,
+    metadataCache,
+    secretStorage: { getSecret: () => 'ghp_valid', setSecret() {} },
+    workspace: { getActiveFile: () => null, on: () => ({}), updateOptions: () => {} },
+  };
+
+  const plugin = new PluginClass(app, { id: 'post-master', name: 'Post Master', version: '1.0.3' });
+  plugin._savedData = {
+    githubOwner: 'demo',
+    githubRepo: 'repo-a',
+    githubBranch: 'main',
+    repoVerified: true,
+  };
+  await plugin.onload();
+
+  // Case 1: Fresh default local config must NOT be auto-overwritten by remote on open
+  const settingTab = plugin._settingTabs[0];
+  settingTab.display();
+  settingTab.containerEl.querySelector('.pm-settings-nav-item').onclick();
+  await new Promise((r) => setTimeout(r, 20));
+  const titleInput1 = settingTab.containerEl.querySelector('input');
+  assert.notEqual(titleInput1.value, 'Repo A Remote');
+
+  // Case 2: User has saved settings on repo-a, then switches to repo-b -> must carry over repo-a settings, NOT overwrite with repo-b!
+  const repoAKey = plugin.syncEngine.getSiteConfigTarget().key;
+  const savedMyConfig = normalizeSiteConfig({ title: 'My Saved Garden', siteUrl: 'https://my.site' }).config;
+  plugin.settings.siteConfigDrafts = {
+    [repoAKey]: {
+      config: savedMyConfig,
+      baseline: savedMyConfig,
+      hasBaseline: true,
+    },
+  };
+  plugin.settings.githubRepo = 'repo-b';
+  settingTab.display();
+  settingTab.containerEl.querySelector('.pm-settings-nav-item').onclick();
+  await new Promise((r) => setTimeout(r, 20));
+
+  const titleInput2 = settingTab.containerEl.querySelector('input');
+  assert.equal(titleInput2.value, 'My Saved Garden');
+  const toolbar2 = settingTab.containerEl.querySelector('.pm-settings-site-toolbar');
+  assert.equal(toolbar2.classList.contains('is-dirty'), true);
+});

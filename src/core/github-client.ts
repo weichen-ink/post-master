@@ -803,4 +803,36 @@ export class GitHubApiClient {
     );
     return { sha: res.json?.content?.sha };
   }
+
+  async writeSiteAssetFile(
+    relativeAssetPath: string,
+    bytes: Uint8Array,
+    commitMessage: string
+  ): Promise<void> {
+    if (!/^src\/assets\/(?:site-logo|watermark\/wm-(?:light|dark))\.(?:png|jpe?g|webp|svg)$/i.test(relativeAssetPath)) {
+      throw new Error(`Security guard blocked site asset write: "${relativeAssetPath}"`);
+    }
+    const fullPath = `${this.prefix}${relativeAssetPath}`;
+    let existingSha: string | null = null;
+    try {
+      const existing = await this.request<{ sha?: string }>(
+        'GET',
+        `/repos/${encodeURIComponent(this.owner)}/${encodeURIComponent(this.repo)}/contents/${encodeRepoPathSegments(fullPath)}?ref=${encodeURIComponent(this.branch)}`
+      );
+      if (typeof existing.json?.sha === 'string') existingSha = existing.json.sha;
+    } catch (err: unknown) {
+      if (!(err instanceof Error && err.message.startsWith('GitHub API 404:'))) throw err;
+    }
+    const payload: Record<string, unknown> = {
+      message: commitMessage,
+      content: uint8ToBase64(bytes),
+      branch: this.branch,
+    };
+    if (existingSha) payload.sha = existingSha;
+    await this.request(
+      'PUT',
+      `/repos/${encodeURIComponent(this.owner)}/${encodeURIComponent(this.repo)}/contents/${encodeRepoPathSegments(fullPath)}`,
+      payload
+    );
+  }
 }

@@ -129,17 +129,6 @@ export class PostMasterSettingTab extends PluginSettingTab {
           })
       );
 
-    row(ghCard, '🗂️', 'setBaseDirName', 'setBaseDirDesc')
-      .addText((txt) =>
-        txt
-          .setPlaceholder('')
-          .setValue(this.plugin.settings.contentBaseDir)
-          .onChange(async (val) => {
-            this.plugin.settings.contentBaseDir = val.trim();
-            await this.plugin.saveSettings();
-          })
-      );
-
     const token = row(ghCard, '🔑', 'setTokenName', 'setTokenDesc')
       .addText((txt) => {
         if (txt.inputEl) {

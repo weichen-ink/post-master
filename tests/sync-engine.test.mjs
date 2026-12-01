@@ -219,7 +219,12 @@ test('SecretStorage isolates token from settings, and BatchSync performs atomic 
   assert.deepEqual(plan.toUpdate.map((x) => x.repoPath), ['src/content/posts/to-update.md']);
   assert.deepEqual(
     plan.toDelete.map((x) => x.repoPath).sort(),
-    ['src/content/posts/orphan-old.png', 'src/content/posts/unshared-stale.md']
+    [
+      'src/content/posts/manual.md',
+      'src/content/posts/orphan-old.png',
+      'src/content/posts/remote-edited.md',
+      'src/content/posts/unshared-stale.md',
+    ]
   );
   // unchanged.md + keep.png skipped!
   assert.equal(plan.unchangedCount, 2);
@@ -253,10 +258,11 @@ test('SecretStorage isolates token from settings, and BatchSync performs atomic 
   assert.equal(gh.repoFiles.has('src/content/posts/_draft_system.md'), true);
   assert.ok(gh.repoFiles.has('src/content/posts/unshared-stale.md'));
   const cleanup = await engine.buildBatchSyncPlan();
-  assert.equal((await engine.executeBatchSync(cleanup, { includeDeletes: true })).deleted, 2);
+  assert.equal((await engine.executeBatchSync(cleanup, { includeDeletes: true })).deleted, 4);
   assert.equal(gh.repoFiles.has('src/content/posts/unshared-stale.md'), false);
-  assert.ok(gh.repoFiles.has('src/content/posts/manual.md'));
-  assert.ok(gh.repoFiles.has('src/content/posts/remote-edited.md'));
+  assert.equal(gh.repoFiles.has('src/content/posts/manual.md'), false);
+  assert.equal(gh.repoFiles.has('src/content/posts/remote-edited.md'), false);
+  assert.equal(gh.repoFiles.has('src/content/posts/orphan-old.png'), false);
 });
 
 test('Single note publish cleans up old collection path when type changes (post -> page) and chunks >100 entries', async () => {
@@ -369,7 +375,8 @@ test('LocalTemplateBackend exports shared notes & assets to local directory and 
 
   const plan = await engine.buildBatchSyncPlan();
   assert.equal(plan.toAdd.length, 2);
-  assert.equal(plan.toDelete.length, 0);
+  assert.equal(plan.toDelete.length, 1);
+  assert.equal(plan.toDelete[0].repoPath, 'src/content/posts/stale.md');
 
   await engine.executeBatchSync(plan, { includeDeletes: true });
 
@@ -377,7 +384,7 @@ test('LocalTemplateBackend exports shared notes & assets to local directory and 
   assert.match(exportedMd, /Hello Local!/);
   const gitkeepExists = await fs.stat(path.join(tmpDir, 'src/content/posts/.gitkeep'));
   assert.ok(gitkeepExists);
-  assert.equal(await fs.readFile(path.join(tmpDir, 'src/content/posts/stale.md'), 'utf8'), 'old');
+  await assert.rejects(() => fs.stat(path.join(tmpDir, 'src/content/posts/stale.md')));
 
   await fs.rm(tmpDir, { recursive: true, force: true });
 });
