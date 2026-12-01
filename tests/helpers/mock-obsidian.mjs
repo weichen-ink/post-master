@@ -56,6 +56,11 @@ export class MockElement {
       add: (...cls) => this.addClass(...cls),
       remove: (...cls) => this.removeClass(...cls),
       contains: (c) => this.classListSet.has(c),
+      toggle: (c, force = !this.classListSet.has(c)) => {
+        if (force) this.classListSet.add(c);
+        else this.classListSet.delete(c);
+        return force;
+      },
     };
   }
 

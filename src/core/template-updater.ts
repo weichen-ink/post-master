@@ -3,7 +3,7 @@ import { computeGitBlobSha1 } from './hash';
 
 export const TEMPLATE_REPOSITORY = 'weichen-ink/post-master-template';
 export const TEMPLATE_URL = 'https://github.com/' + TEMPLATE_REPOSITORY;
-const VERSION_FILE = '.post-master-template-version';
+export const VERSION_FILE = '.post-master-template-version';
 const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
 const VERSION_PATTERN = /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 const ROOT_FILES = new Set([
@@ -20,7 +20,8 @@ type Release = { version: string; tag: string };
 export type TemplateStatus =
   | { kind: 'unconfigured' | 'no-release' }
   | { kind: 'unknown'; latest: Release }
-  | { kind: 'current' | 'available'; installed: string; latest: Release; prUrl?: string }
+  | { kind: 'current'; installed: string; latest: Release }
+  | { kind: 'available'; installed: string; latest: Release; prUrl?: string }
   | { kind: 'failed'; error: string };
 
 export class TemplatePathBlocked extends Error {
@@ -35,9 +36,9 @@ export class TemplatePreviewExpired extends Error {
   }
 }
 
-type ChangeKind = 'added' | 'modified' | 'removed';
+export type ChangeKind = 'added' | 'modified' | 'removed';
 
-interface TemplateFileChange {
+export interface TemplateFileChange {
   change: GitTreeChange;
   current?: GitTreeFile;
   path: string;
@@ -143,13 +144,13 @@ export class TemplateUpdater {
     return this.cache.get(this.key(client))?.status ?? null;
   }
 
-  check(client: GitHubApiClient | null, force = false): Promise<TemplateStatus> {
+  check(client: GitHubApiClient | null, force = false, maxAge = CHECK_INTERVAL_MS): Promise<TemplateStatus> {
     if (!client) return Promise.resolve({ kind: 'unconfigured' });
     const key = this.key(client);
     const pending = this.checks.get(key);
     if (pending) return pending;
     const cached = this.cache.get(key);
-    if (!force && cached && Date.now() - cached.checkedAt < CHECK_INTERVAL_MS) {
+    if (!force && cached && Date.now() - cached.checkedAt < maxAge) {
       return Promise.resolve(cached.status);
     }
     const check = this.readStatus(client).catch((error: unknown): TemplateStatus => ({

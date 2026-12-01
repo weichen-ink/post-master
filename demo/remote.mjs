@@ -6,6 +6,7 @@ const upstreamPath = '/repos/weichen-ink/post-master-template';
 const generatedSiteAsset = /^src\/assets\/(?:site-logo|site-favicon|watermark\/wm-(?:light|dark))-[a-f0-9]{40}\.(?:png|jpe?g|webp|svg)$/;
 const versionPath = '.post-master-template-version';
 const demoTemplatePath = 'src/styles/components/surfaces.css';
+const demoHeaderPath = 'src/components/Header.astro';
 const installedTag = 'v1.0.0';
 const latestTag = 'v1.1.0';
 const branch = repository.branch;
@@ -23,7 +24,8 @@ function safePath(path) {
     path.split('/').every((part) => part && part !== '.' && part !== '..');
 }
 
-export function createRemote(siteConfig, onPush) {
+export function createRemote(siteConfig, onPush, options = {}) {
+  const includeCustomizedDemo = Boolean(options.includeCustomizedDemo);
   const blobs = new Map();
   const trees = new Map();
   const commits = new Map();
@@ -65,7 +67,7 @@ export function createRemote(siteConfig, onPush) {
   }
 
   function snapshot() {
-    return new Map([...headFiles()].filter(([path]) => path !== demoTemplatePath).map(([path, sha]) => [path, blobs.get(sha)]));
+    return new Map([...headFiles()].filter(([path]) => path !== demoTemplatePath && path !== demoHeaderPath).map(([path, sha]) => [path, blobs.get(sha)]));
   }
 
   function reset() {
@@ -80,6 +82,7 @@ export function createRemote(siteConfig, onPush) {
       const release = new Map([
         [versionPath, storeBlob(Buffer.from(version + '\n'))],
         [demoTemplatePath, storeBlob(Buffer.from('/* Demo template ' + version + ' */\n'))],
+        ...(includeCustomizedDemo ? [[demoHeaderPath, storeBlob(Buffer.from('<!-- Demo Header ' + version + ' -->\n'))]] : []),
       ]);
       releases.set(tag, storeCommit(storeTree(release), null, tag));
     }
@@ -87,7 +90,8 @@ export function createRemote(siteConfig, onPush) {
       ['site.config.json', storeBlob(Buffer.from(JSON.stringify(siteConfig, null, 2)))],
       [archivePath, storeBlob(Buffer.from(archivedNote))],
       [versionPath, storeBlob(Buffer.from(installedTag.slice(1) + '\n'))],
-      [demoTemplatePath, storeBlob(Buffer.from('/* Demo template 1.0.0 */\n'))],
+      [demoTemplatePath, storeBlob(Buffer.from(includeCustomizedDemo ? '/* Local customized surfaces.css */\n' : '/* Demo template 1.0.0 */\n'))],
+      ...(includeCustomizedDemo ? [[demoHeaderPath, storeBlob(Buffer.from('<!-- Demo Header 1.0.0 -->\n'))]] : []),
     ]);
     head = storeCommit(storeTree(files), null, 'Initialize demo repository');
     history.splice(0, history.length, { sha: head, message: commits.get(head).message });
@@ -153,7 +157,7 @@ export function createRemote(siteConfig, onPush) {
       if (method === 'GET') {
         const requestedHead = url.searchParams.get('head');
         return pulls
-          .filter((pr) => pr.base === url.searchParams.get('base') &&
+          .filter((pr) => !pr.merged && pr.base === url.searchParams.get('base') &&
             (!requestedHead || `${repository.owner}:${pr.head}` === requestedHead))
           .map((pr) => ({
             ...pr, head: { ref: pr.head, repo: { full_name: repository.owner + '/' + repository.name } },
@@ -189,7 +193,7 @@ export function createRemote(siteConfig, onPush) {
       if (!base || !Array.isArray(body.tree)) fail(422, 'Invalid tree');
       const files = new Map(base);
       for (const { path, sha } of body.tree) {
-        const allowed = [versionPath, demoTemplatePath, 'site.config.json'].includes(path) ||
+        const allowed = [versionPath, demoTemplatePath, demoHeaderPath, 'site.config.json'].includes(path) ||
           generatedSiteAsset.test(path) || /^src\/content\/(posts|pages|books)\/.+/.test(path);
         if (!safePath(path) || !allowed) {
           fail(422, 'Path is outside the demo content collections');
@@ -248,9 +252,37 @@ export function createRemote(siteConfig, onPush) {
     return { ...pr, files };
   }
 
+  function merge(number) {
+    const pr = pulls.find((item) => item.number === number);
+    if (!pr) fail(404, 'Demo pull request not found');
+    if (pr.merged) return pr;
+    const prCommit = commits.get(refs.get(pr.head));
+    const currentTree = new Map(headFiles());
+    const baseTree = trees.get(commits.get(prCommit.parent).tree);
+    const nextTree = trees.get(prCommit.tree);
+    for (const path of new Set([...baseTree.keys(), ...nextTree.keys()])) {
+      if (baseTree.get(path) === nextTree.get(path)) continue;
+      if (nextTree.has(path)) currentTree.set(path, nextTree.get(path));
+      else currentTree.delete(path);
+    }
+    advance(storeCommit(storeTree(currentTree), head, `Merge pull request #${pr.number}: ${pr.title}`));
+    pr.merged = true;
+    return pr;
+  }
+
+  function inspectBlob(kind, ref, path) {
+    if (!safePath(path)) fail(400, 'Invalid path');
+    const commitSha = kind === 'upstream' ? releases.get(ref) : ref;
+    const commit = commits.get(commitSha);
+    if (!commit) fail(404, 'Demo commit not found');
+    const sha = trees.get(commit.tree).get(path);
+    if (!sha) fail(404, 'Demo file not found');
+    return { path, ref, content: blobs.get(sha).toString('utf8') };
+  }
+
   reset();
   return {
-    request, reset, snapshot, review,
+    request, reset, snapshot, review, merge, inspectBlob,
     get head() { return head; },
     status: () => ({ head, commits: [...history], files: [...headFiles().keys()], pulls: [...pulls] }),
   };

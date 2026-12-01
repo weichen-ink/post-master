@@ -22,7 +22,9 @@ const strings = {
     remote: '模拟远程仓库', preview: '打开构建站点 ↗', commits: '提交记录', files: '仓库文件',
     log: '构建日志', copyrightName: '微尘', rights: ' · 版权所有', share: '标记为公开', unshare: '取消公开',
     idle: '等待发布', queued: '等待构建', building: '正在构建', success: '构建成功', failed: '构建失败',
-    prReview: '模拟更新 PR', disconnected: '测试服务已断开', confirmReset: '重置示例笔记、模拟仓库和构建记录？', close: '关闭',
+    prReview: '模拟更新 PR', prMerge: '模拟合并此 PR', prMerged: 'PR 已模拟合并！点击弹窗中的「已合并，刷新状态」查看效果。',
+    releasePreview: '模拟版本更新日志', filePreview: '模拟文件预览',
+    disconnected: '测试服务已断开', confirmReset: '重置示例笔记、模拟仓库和构建记录？', close: '关闭',
   },
   en: {
     title: 'Post Master · Test workspace', language: 'Language', auto: 'Follow browser', settings: 'Plugin settings',
@@ -31,7 +33,9 @@ const strings = {
     remote: 'Simulated remote', preview: 'Open built site ↗', commits: 'Commits', files: 'Repository files',
     log: 'Build log', copyrightName: 'Weichen', rights: ' · All rights reserved.', share: 'Mark as shared', unshare: 'Unshare note',
     idle: 'Waiting for a push', queued: 'Build queued', building: 'Building', success: 'Build passed', failed: 'Build failed',
-    prReview: 'Simulated update PR', disconnected: 'Demo server disconnected', confirmReset: 'Reset the sample notes, simulated remote and build history?', close: 'Close',
+    prReview: 'Simulated update PR', prMerge: 'Simulate merge PR', prMerged: 'PR merged! Click "Merged, refresh status" in the plugin dialog.',
+    releasePreview: 'Simulated release notes', filePreview: 'Simulated file preview',
+    disconnected: 'Demo server disconnected', confirmReset: 'Reset the sample notes, simulated remote and build history?', close: 'Close',
   },
 };
 
@@ -134,7 +138,59 @@ class SettingsModal extends Modal {
 }
 document.addEventListener('click', async (event) => {
   const link = event.target.closest('a');
-  const match = link?.href.match(/^https:\/\/github\.com\/post-master-demo\/digital-garden\/pull\/(\d+)$/);
+  if (!link?.href) return;
+
+  const releaseMatch = link.href.match(/^https:\/\/github\.com\/weichen-ink\/post-master-template\/releases\/tag\/(v[\d.]+)$/);
+  if (releaseMatch) {
+    event.preventDefault();
+    class ReleaseModal extends Modal {
+      onOpen() {
+        this.titleEl.setText(`${t('releasePreview')} · ${releaseMatch[1]}`);
+        this.contentEl.createEl('p', { text: `Post Master Template ${releaseMatch[1]} (simulated demo release)` });
+        const ul = this.contentEl.createEl('ul');
+        ul.createEl('li', { text: 'Updated surface token contrast in src/styles/components/surfaces.css' });
+        ul.createEl('li', { text: 'Preserved all user notes, media, and site.config.json' });
+        const row = this.contentEl.createDiv({ cls: 'pm-btn-row' });
+        row.createEl('button', { type: 'button', text: t('close') }).onclick = () => this.close();
+      }
+    }
+    new ReleaseModal(app).open();
+    return;
+  }
+
+  const upstreamBlob = link.href.match(/^https:\/\/github\.com\/weichen-ink\/post-master-template\/blob\/([^/]+)\/(.+)$/);
+  const localBlob = link.href.match(/^https:\/\/github\.com\/post-master-demo\/digital-garden\/blob\/([^/]+)\/(.+)$/);
+  if (upstreamBlob || localBlob) {
+    event.preventDefault();
+    const kind = upstreamBlob ? 'upstream' : 'local';
+    const [, rawRef, rawPath] = upstreamBlob || localBlob;
+    try {
+      const qs = new URLSearchParams({
+        kind,
+        ref: decodeURIComponent(rawRef),
+        path: rawPath.split('/').map(decodeURIComponent).join('/'),
+      });
+      const response = await fetch(`/api/demo-file?${qs}`);
+      if (!response.ok) throw new Error(t('disconnected'));
+      const data = await response.json();
+      class BlobModal extends Modal {
+        onOpen() {
+          this.titleEl.setText(`${t('filePreview')} · ${data.ref}`);
+          this.contentEl.createEl('code', { text: data.path });
+          const pre = this.contentEl.createEl('pre', { attr: { style: 'margin-top:10px;padding:10px;border-radius:8px;background:var(--background-secondary);overflow:auto;' } });
+          pre.createEl('code', { text: data.content });
+          const row = this.contentEl.createDiv({ cls: 'pm-btn-row' });
+          row.createEl('button', { type: 'button', text: t('close') }).onclick = () => this.close();
+        }
+      }
+      new BlobModal(app).open();
+    } catch (error) {
+      new Notice(error.message);
+    }
+    return;
+  }
+
+  const match = link.href.match(/^https:\/\/github\.com\/post-master-demo\/digital-garden\/pull\/(\d+)$/);
   if (!match) return;
   event.preventDefault();
   try {
@@ -147,7 +203,22 @@ document.addEventListener('click', async (event) => {
         this.contentEl.createEl('h3', { text: pr.title });
         const files = this.contentEl.createEl('ul');
         for (const path of pr.files) files.createEl('li', { text: path });
-        this.contentEl.createEl('button', { type: 'button', text: t('close') }).onclick = () => this.close();
+        const row = this.contentEl.createDiv({ cls: 'pm-btn-row' });
+        row.createEl('button', { type: 'button', text: t('close') }).onclick = () => this.close();
+        if (!pr.merged) {
+          const mergeBtn = row.createEl('button', { cls: 'mod-cta', type: 'button', text: t('prMerge') });
+          mergeBtn.onclick = async () => {
+            mergeBtn.disabled = true;
+            const res = await fetch(`/api/pulls/${pr.number}/merge`, { method: 'POST' });
+            if (!res.ok) {
+              mergeBtn.disabled = false;
+              new Notice(t('disconnected'));
+              return;
+            }
+            new Notice(t('prMerged'));
+            this.close();
+          };
+        }
       }
     }
     settingsModal?.close();

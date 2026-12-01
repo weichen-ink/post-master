@@ -6,6 +6,7 @@ import { BatchSyncModal } from './batch-sync-modal';
 import { PostMasterModal, returnOrClose } from './modal';
 import { HubNavigator, moduleHeading } from './navigation';
 import { SiteStatsModal } from './stats-modal';
+import { renderHubTemplateUpdate } from './template-update-setting';
 
 export class ConfirmEnableShareModal extends PostMasterModal {
   plugin: PostMasterPlugin;
@@ -91,11 +92,12 @@ export class PostMasterHubModal extends PostMasterModal {
     const header = nav.chrome.title.createDiv({ cls: 'pm-hub-header' });
     this.homeHeading = header;
 
-    const brandSpan = header.createSpan({ cls: 'pm-hub-brand-mark', attr: { 'aria-hidden': 'true' } });
+    const brandGroup = header.createDiv({ cls: 'pm-hub-brand-group' });
+    const brandSpan = brandGroup.createSpan({ cls: 'pm-hub-brand-mark', attr: { 'aria-hidden': 'true' } });
     setIcon(brandSpan, 'send');
-    header.createEl('h2', { text: t('hubTitle') });
+    brandGroup.createEl('h2', { text: t('hubTitle') });
     const displayVer = String(this.plugin.manifest.version || '1.0.0').replace(/^(\d+\.\d+)\.0$/, '$1');
-    header.createSpan({ cls: 'pm-hub-version', text: `v${displayVer}` });
+    brandGroup.createSpan({ cls: 'pm-hub-version', text: `v${displayVer}` });
 
     const hasGithub = this.plugin.syncEngine.hasGitHubConfig();
     const hasLocal = this.plugin.syncEngine.hasLocalConfig();
@@ -119,12 +121,24 @@ export class PostMasterHubModal extends PostMasterModal {
         }
       });
 
-    const statusSlot = header.createSpan({ cls: 'pm-hub-status-slot' });
+    const statusGroup = header.createDiv({ cls: 'pm-hub-status-group' });
+    const statusSlot = statusGroup.createSpan({ cls: 'pm-hub-status-slot' });
+    const onlineDetail = hasLocal
+      ? `${this.plugin.settings.localTemplatePath.trim()} · ${t('hubStatusClickSettings')}`
+      : `${this.plugin.settings.githubOwner}/${this.plugin.settings.githubRepo} (${this.plugin.settings.githubBranch || 'main'}) · ${t('hubStatusClickSettings')}`;
+
     const renderOnlinePill = (labelText: string) => {
       statusSlot.empty();
-      const pill = statusSlot.createSpan({ cls: 'pm-hub-status is-online' });
-      pill.createSpan({ cls: 'pm-hub-status-dot', attr: { 'aria-hidden': 'true' } });
-      pill.createSpan({ text: labelText });
+      const pillBtn = statusSlot.createEl('button', {
+        cls: 'pm-hub-status is-online',
+        attr: {
+          type: 'button',
+          title: onlineDetail,
+        },
+      });
+      pillBtn.createSpan({ cls: 'pm-hub-status-dot', attr: { 'aria-hidden': 'true' } });
+      pillBtn.createSpan({ text: labelText });
+      pillBtn.onclick = () => void openSettings();
     };
 
     const renderOfflineRetryPill = (initialError = '') => {
@@ -266,6 +280,7 @@ export class PostMasterHubModal extends PostMasterModal {
       });
       setupBtn.onclick = () => void openSettings();
     }
+    renderHubTemplateUpdate(statusGroup, this.plugin, nav, openSettings);
 
     const activeFile = this.app.workspace.getActiveFile();
     const isMdOpen = Boolean(activeFile && activeFile.extension === 'md');

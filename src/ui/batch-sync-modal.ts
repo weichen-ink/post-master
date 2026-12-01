@@ -1,6 +1,7 @@
 import { Notice, setIcon, type App, type HoverParentLike, type HoverPopoverLike } from 'obsidian';
 import type PostMasterPlugin from '../main';
 import type { BatchSyncPlan, SyncDiffItem, SyncExecutionSummary } from '../types';
+import { renderDiffScrollList, type DiffListBadge, type DiffListItem } from './diff-list';
 import { createProgressWidget, PostMasterModal, returnOrClose } from './modal';
 import { moduleHeading } from './navigation';
 
@@ -91,19 +92,18 @@ export class BatchSyncModal extends PostMasterModal {
     this.contentEl.empty();
   }
 
-  private renderBadge(parent: HTMLElement, item: SyncDiffItem): void {
+  private resolveBadge(item: SyncDiffItem): DiffListBadge {
     const t = this.plugin.t.bind(this.plugin);
     if (item.itemKind === 'asset') {
-      parent.createSpan({ cls: 'pm-tag pm-tag-asset', text: t('badgeAsset') });
-      return;
+      return { cls: 'pm-tag-asset', text: t('badgeAsset') };
     }
     if (item.collection === 'pages') {
-      parent.createSpan({ cls: 'pm-tag pm-tag-page', text: t('badgePage') });
-    } else if (item.collection === 'books') {
-      parent.createSpan({ cls: 'pm-tag pm-tag-book', text: t('badgeBook') });
-    } else {
-      parent.createSpan({ cls: 'pm-tag pm-tag-post', text: t('badgePost') });
+      return { cls: 'pm-tag-page', text: t('badgePage') };
     }
+    if (item.collection === 'books') {
+      return { cls: 'pm-tag-book', text: t('badgeBook') };
+    }
+    return { cls: 'pm-tag-post', text: t('badgePost') };
   }
 
   private renderPlanView(): void {
@@ -123,22 +123,6 @@ export class BatchSyncModal extends PostMasterModal {
     const totalActionable = plan.toAdd.length + plan.toUpdate.length + effectiveDeleteCount;
 
     const summaryBox = contentEl.createDiv({ cls: 'pm-section-box pm-batch-summary-card' });
-
-    const scanBar = summaryBox.createDiv({ cls: 'pm-batch-scan-bar' });
-    scanBar.createSpan({ cls: 'pm-batch-scan-title', text: t('batchScannedLabel') });
-    const scanChips = scanBar.createDiv({ cls: 'pm-batch-scan-chips' });
-    const scanEntries: Array<[string, number]> = [
-      [t('badgePost'), plan.scanCounts.posts],
-      [t('badgePage'), plan.scanCounts.pages],
-      [t('badgeBook'), plan.scanCounts.books],
-      [t('badgeAsset'), plan.scanCounts.assets],
-    ];
-    for (const [label, count] of scanEntries) {
-      const chip = scanChips.createSpan({ cls: 'pm-batch-scan-chip' });
-      chip.createSpan({ cls: 'pm-batch-scan-chip-label', text: label });
-      chip.createSpan({ cls: 'pm-batch-scan-chip-num', text: String(count) });
-    }
-
     const statRow = summaryBox.createDiv({ cls: 'pm-batch-stat-pills' });
     const addPill = (cls: string, label: string, count: number) => {
       const pill = statRow.createDiv({ cls: `pm-batch-stat-pill ${cls}` });
@@ -153,6 +137,17 @@ export class BatchSyncModal extends PostMasterModal {
     addPill(plan.toUpdate.length > 0 ? 'is-update' : 'is-muted', t('batchStatUpdate'), plan.toUpdate.length);
     addPill(plan.toAdd.length > 0 ? 'is-add' : 'is-muted', t('batchStatAdd'), plan.toAdd.length);
     addPill('is-muted', t('batchStatSkip'), plan.unchangedCount);
+
+    summaryBox.createDiv({
+      cls: 'pm-batch-summary-sub',
+      text: t('batchSummaryBar', {
+        posts: plan.scanCounts.posts,
+        pages: plan.scanCounts.pages,
+        books: plan.scanCounts.books,
+        assets: plan.scanCounts.assets,
+        unchanged: plan.unchangedCount,
+      }),
+    });
 
     if (plan.warnings.length > 0) {
       const warnBox = contentEl.createDiv({ cls: 'pm-section-box pm-warn-box' });
@@ -198,50 +193,40 @@ export class BatchSyncModal extends PostMasterModal {
       label.createSpan({ text: t('batchCleanToggle', { count: plan.toDelete.length }) });
     }
 
-    const listBox = contentEl.createDiv({ cls: 'pm-scroll-list' });
-    const renderGroup = (label: string, icon: string, items: SyncDiffItem[], cls: string) => {
-      if (items.length === 0) return;
-      const header = listBox.createDiv({ cls: `pm-diff-group-header ${cls}` });
-      header.setAttribute('role', 'heading');
-      setIcon(header.createSpan({ cls: 'pm-diff-group-icon' }), icon);
-      header.createSpan({ cls: 'pm-diff-group-title', text: label });
-      header.createSpan({ cls: 'pm-diff-group-count', text: String(items.length) });
-      for (const item of items) {
-        const row = listBox.createDiv({ cls: 'pm-list-item' });
-        const left = row.createDiv({ cls: 'pm-list-item-left' });
-        this.renderBadge(left, item);
-        const nameEl = left.createSpan({ cls: 'pm-list-item-name', text: item.displayName });
-        if (item.deleteReason) {
-          left.createSpan({
-            text: t(item.deleteReason === 'unpublished-note' ? 'deleteUnpublishedNote' : 'deleteUnreferencedAsset'),
-            cls: 'pm-list-item-reason',
-          });
-        }
-        row.createSpan({
-          cls: 'pm-list-item-path',
-          text: item.repoPath,
-          title: item.repoPath,
-        });
-        const vaultPath = item.sourceNote?.vaultPath ?? item.sourceAsset?.vaultPath ?? '';
-        if (vaultPath) {
-          row.addClass('pm-list-item-hoverable');
-          row.addEventListener('mouseenter', (event: MouseEvent) => {
-            this.app.workspace.trigger?.('hover-link', {
-              event,
-              source: 'post-master',
-              hoverParent: getPreviewParent(this),
-              targetEl: nameEl,
-              linktext: vaultPath,
-              sourcePath: '',
-            });
-          });
-        }
-      }
+    const toEntry = (item: SyncDiffItem): DiffListItem => {
+      const vaultPath = item.sourceNote?.vaultPath ?? item.sourceAsset?.vaultPath ?? '';
+      return {
+        badge: this.resolveBadge(item),
+        name: item.displayName,
+        reason: item.deleteReason
+          ? t(item.deleteReason === 'unpublished-note' ? 'deleteUnpublishedNote' : 'deleteUnreferencedAsset')
+          : undefined,
+        path: item.repoPath,
+        onHover: vaultPath
+          ? (event, _row, nameEl) => {
+              this.app.workspace.trigger?.('hover-link', {
+                event,
+                source: 'post-master',
+                hoverParent: getPreviewParent(this),
+                targetEl: nameEl,
+                linktext: vaultPath,
+                sourcePath: '',
+              });
+            }
+          : undefined,
+      };
     };
 
-    renderGroup(t('batchGroupDeleteLabel'), 'trash-2', plan.toDelete, 'is-delete');
-    renderGroup(t('batchGroupUpdateLabel'), 'refresh-cw', plan.toUpdate, 'is-update');
-    renderGroup(t('batchGroupAddLabel'), 'plus-circle', plan.toAdd, 'is-add');
+    const deleteEntries = this.cleanRemoved ? plan.toDelete.map(toEntry) : [];
+    const updateEntries = plan.toUpdate.map(toEntry);
+    const addEntries = plan.toAdd.map(toEntry);
+    if (deleteEntries.length > 0 || updateEntries.length > 0 || addEntries.length > 0) {
+      renderDiffScrollList(contentEl, [
+        { tone: 'is-delete', title: t('batchGroupDelete', { count: deleteEntries.length }), items: deleteEntries },
+        { tone: 'is-update', title: t('batchGroupUpdate', { count: updateEntries.length }), items: updateEntries },
+        { tone: 'is-add', title: t('batchGroupAdd', { count: addEntries.length }), items: addEntries },
+      ]);
+    }
 
     const execProgress = createProgressWidget(contentEl, {
       initialText: '',

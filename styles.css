@@ -118,7 +118,7 @@
 
 /* ── Hub Dialog ── */
 .pm-hub-dialog {
-  --pm-content-width: 480px;
+  --pm-content-width: 540px;
 }
 
 .pm-hub-dialog .pm-modal-nav {
@@ -130,7 +130,15 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 10px;
+  justify-content: space-between;
+  gap: 8px 12px;
+  min-width: 0;
+}
+
+.pm-hub-brand-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   min-width: 0;
 }
 
@@ -161,77 +169,149 @@
 .pm-hub-version {
   display: inline-flex;
   align-items: center;
-  padding: 2px 6px;
-  border-radius: 6px;
-  background: var(--background-secondary);
-  color: var(--text-muted);
-  font-size: 11px;
+  padding: 0 2px;
+  background: transparent;
+  color: var(--text-faint);
+  font-size: 11.5px;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+.pm-hub-status-group {
+  margin-inline-start: auto;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
 }
 
 .pm-hub-status-slot {
   display: inline-flex;
   align-items: center;
-  flex-shrink: 0;
 }
 
-.pm-hub-status {
+.pm-ui .pm-hub-status {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   flex-shrink: 0;
-  white-space: nowrap;
+  box-sizing: border-box;
+  height: 26px;
+  min-height: 26px;
+  padding: 0 10px;
   gap: 5px;
-  padding: 2px 9px;
+  border: 1px solid color-mix(in srgb, var(--pm-status-tint, var(--pm-status-color)) 24%, transparent);
   border-radius: 999px;
-  font-size: 11px;
-  font-weight: 500;
-  line-height: 16px;
-  border: 1px solid transparent;
-}
-
-.pm-hub-status.is-online {
-  background: color-mix(in srgb, var(--color-green, #16a34a) 13%, transparent);
-  color: var(--color-green, #15803d);
-}
-
-.pm-hub-status.is-offline {
-  height: auto;
-  min-height: 0;
-  padding: 2px 9px;
   box-shadow: none;
-  background: color-mix(in srgb, var(--color-orange, #d97706) 10%, transparent);
-  color: var(--color-orange, #b45309);
-  border-color: color-mix(in srgb, var(--color-orange, #d97706) 24%, transparent);
+  background: color-mix(in srgb, var(--pm-status-tint, var(--pm-status-color)) 11%, transparent);
+  color: var(--pm-status-color);
+  white-space: nowrap;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1;
 }
 
-button.pm-hub-status.is-offline {
+.pm-ui .pm-hub-status.is-online {
+  --pm-status-color: var(--color-green, #15803d);
+}
+
+.pm-ui .pm-hub-status.is-current {
+  --pm-status-color: var(--text-muted);
+  --pm-status-tint: var(--text-muted);
+  border-color: var(--background-modifier-border);
+  background: var(--background-secondary);
+}
+
+.pm-ui .pm-hub-status.is-checking,
+.pm-ui .pm-hub-status.is-muted {
+  --pm-status-color: var(--text-muted);
+  --pm-status-tint: var(--text-muted);
+  border-color: var(--background-modifier-border);
+  background: color-mix(in srgb, var(--background-secondary) 85%, transparent);
+}
+
+.pm-ui .pm-hub-status.is-update {
+  --pm-status-color: var(--text-accent, var(--pm-brand));
+  --pm-status-tint: var(--pm-brand);
+  border-color: color-mix(in srgb, var(--pm-brand) 36%, transparent);
+  background: color-mix(in srgb, var(--pm-brand) 14%, transparent);
+}
+
+.pm-ui .pm-hub-status.is-pending {
+  --pm-status-color: var(--color-orange, #b45309);
+  --pm-status-tint: var(--color-orange, #d97706);
+}
+
+.pm-ui .pm-hub-status.is-offline {
+  --pm-status-color: var(--color-orange, #b45309);
+}
+
+.pm-ui .pm-hub-status.is-failed {
+  --pm-status-color: var(--color-red, #b91c1c);
+}
+
+.pm-ui button.pm-hub-status {
   cursor: pointer;
 }
 
-button.pm-hub-status.is-offline:hover {
-  background: color-mix(in srgb, var(--color-orange, #d97706) 16%, transparent);
+.pm-ui button.pm-hub-status:disabled {
+  cursor: default;
+  opacity: 0.8;
 }
 
-button.pm-hub-status.is-failed {
-  height: auto;
-  min-height: 0;
-  padding: 2px 9px;
-  box-shadow: none;
-  background: color-mix(in srgb, var(--color-red, #dc2626) 14%, transparent);
-  color: var(--color-red, #b91c1c);
-  border-color: color-mix(in srgb, var(--color-red, #dc2626) 30%, transparent);
-  cursor: pointer;
+.pm-ui .pm-hub-status[hidden] {
+  display: none;
 }
 
-button.pm-hub-status.is-failed:hover {
-  background: color-mix(in srgb, var(--color-red, #dc2626) 22%, transparent);
+@media (hover: hover) {
+  .pm-ui .pm-hub-status:not(:disabled):hover {
+    background: color-mix(in srgb, var(--pm-status-tint, var(--pm-status-color)) 18%, transparent);
+    border-color: color-mix(in srgb, var(--pm-status-tint, var(--pm-status-color)) 38%, transparent);
+    color: var(--pm-status-color);
+  }
+
+  .pm-ui .pm-hub-status.is-current:not(:disabled):hover,
+  .pm-ui .pm-hub-status.is-muted:not(:disabled):hover {
+    color: var(--text-normal);
+    border-color: color-mix(in srgb, var(--text-muted) 35%, var(--background-modifier-border));
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pm-ui .pm-hub-status {
+    transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+  }
+
+  @keyframes pm-hub-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  .pm-hub-status-indicator.is-spinning svg {
+    animation: pm-hub-spin 0.95s linear infinite;
+  }
+}
+
+.pm-hub-status-indicator {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.pm-hub-status-indicator.is-icon svg {
+  width: 12.5px;
+  height: 12.5px;
 }
 
 .pm-hub-status-dot {
+  flex: 0 0 6px;
   width: 6px;
   height: 6px;
-  border-radius: 999px;
+  border-radius: 50%;
   background: currentColor;
 }
 
@@ -438,63 +518,31 @@ button.pm-hub-card:not(:disabled):hover .pm-hub-card-icon {
 }
 
 .pm-diff-group-header {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 12.5px;
+  font-size: 13.5px;
   font-weight: 700;
-  padding: 7px 10px;
-  margin: 10px 0 4px;
-  border-radius: 7px;
-  border-left: 3px solid currentColor;
+  padding: 8px 4px 6px;
+  margin-top: 6px;
+  border-bottom: 1px dashed var(--background-modifier-border);
 }
 
 .pm-diff-group-header:first-child {
   margin-top: 0;
 }
 
-.pm-diff-group-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.pm-diff-group-icon svg {
-  width: 14px;
-  height: 14px;
-}
-
-.pm-diff-group-count {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 22px;
-  height: 18px;
-  padding: 0 6px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  background: color-mix(in srgb, currentColor 14%, transparent);
-}
-
 .pm-diff-group-header.is-add {
   color: var(--color-green, #16a34a);
-  background: color-mix(in srgb, var(--color-green, #16a34a) 9%, var(--background-primary));
 }
 
 .pm-diff-group-header.is-update {
   color: var(--text-accent);
-  background: color-mix(in srgb, var(--interactive-accent) 9%, var(--background-primary));
 }
 
 .pm-diff-group-header.is-delete {
   color: var(--color-red, #dc2626);
-  background: color-mix(in srgb, var(--color-red, #dc2626) 9%, var(--background-primary));
+}
+
+.pm-diff-group-header.is-conflict {
+  color: var(--color-orange, #d97706);
 }
 
 .pm-batch-summary-card {
@@ -643,6 +691,18 @@ button.pm-hub-card:not(:disabled):hover .pm-hub-card-icon {
   text-decoration: none;
 }
 
+.pm-ui a.pm-btn-link.is-cta {
+  background: var(--interactive-accent);
+  border-color: transparent;
+  color: var(--text-on-accent, #ffffff);
+  font-weight: 600;
+}
+
+.pm-ui a.pm-btn-link.is-cta:hover {
+  filter: brightness(1.06);
+  color: var(--text-on-accent, #ffffff);
+}
+
 .pm-batch-stat-pill {
   display: flex;
   flex-direction: column;
@@ -690,6 +750,16 @@ button.pm-hub-card:not(:disabled):hover .pm-hub-card-icon {
   color: var(--color-green, #16a34a);
 }
 
+.pm-batch-stat-pill.is-warn {
+  border-color: color-mix(in srgb, var(--color-orange, #d97706) 45%, var(--background-modifier-border));
+  background: color-mix(in srgb, var(--color-orange, #d97706) 9%, var(--background-primary));
+}
+
+.pm-batch-stat-pill.is-warn .pm-batch-stat-num,
+.pm-batch-stat-pill.is-warn .pm-batch-stat-label {
+  color: var(--color-orange, #b45309);
+}
+
 .pm-batch-stat-pill.is-muted .pm-batch-stat-num {
   color: var(--text-faint);
 }
@@ -716,7 +786,12 @@ button.pm-hub-card:not(:disabled):hover .pm-hub-card-icon {
 .pm-list-item-hoverable {
   border-radius: 6px;
   padding: 7px 6px;
+  cursor: pointer;
   transition: background 0.12s ease;
+}
+
+.pm-list-item.is-dimmed {
+  opacity: 0.55;
 }
 
 .pm-list-item-hoverable:hover {
@@ -1382,21 +1457,85 @@ button.pm-hub-card:not(:disabled):hover .pm-hub-card-icon {
   color: var(--color-orange, #b45309);
 }
 
-.pm-template-conflicts {
-  margin: 6px 0 0;
-  padding-inline-start: 18px;
-  max-height: 160px;
-  overflow-y: auto;
+.pm-ui.pm-template-dialog {
+  --pm-content-width: 580px;
 }
 
-.pm-template-conflicts li,
-.pm-template-files li {
-  overflow-wrap: anywhere;
+.pm-tpl-ver-flow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-inline-start: 4px;
+  font-variant-numeric: tabular-nums;
 }
 
-.pm-template-files ul {
-  padding-inline-start: 20px;
-  margin-block: 4px 12px;
+.pm-tpl-ver-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 21px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.pm-tpl-ver-pill.is-from {
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+  color: var(--text-muted);
+}
+
+.pm-tpl-ver-pill.is-to {
+  background: color-mix(in srgb, var(--pm-brand) 13%, transparent);
+  border: 1px solid color-mix(in srgb, var(--pm-brand) 32%, transparent);
+  color: var(--text-accent, var(--pm-brand));
+}
+
+.pm-tpl-ver-arrow {
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-faint);
+}
+
+.pm-ui .pm-tpl-ver-arrow svg {
+  width: 12px;
+  height: 12px;
+}
+
+.pm-tpl-summary-sub {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+
+.pm-ui a.pm-tpl-notes-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--text-muted);
+  font-size: 12px;
+  text-decoration: none;
+  flex-shrink: 0;
+}
+
+.pm-ui a.pm-tpl-notes-link:hover {
+  color: var(--text-accent, var(--pm-brand));
+  text-decoration: none;
+}
+
+.pm-tpl-link-icon,
+.pm-tpl-inspect-icon {
+  display: inline-flex;
+  align-items: center;
+}
+
+.pm-tpl-link-icon svg,
+.pm-tpl-inspect-icon svg {
+  width: 12px;
+  height: 12px;
 }
 
 .pm-template-recheck {

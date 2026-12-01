@@ -100,9 +100,20 @@ const server = createServer(async (req, res) => {
     if (req.method === 'GET') {
       const review = /^\/api\/pulls\/(\d+)$/.exec(path);
       if (review) return json(res, 200, remote.review(Number(review[1])));
+      if (path === '/api/demo-file') {
+        return json(res, 200, remote.inspectBlob(
+          url.searchParams.get('kind') || '',
+          url.searchParams.get('ref') || '',
+          url.searchParams.get('path') || '',
+        ));
+      }
       if (path === '/api/status') return json(res, 200, { ...remote.status(), builds: builder.builds, previewUrl });
       if (path === '/bundle.js') return reply(res, 200, media['.js'], browserBundle);
       if (sources.has(path)) return await file(res, sources.get(path));
+    }
+    const mergeMatch = req.method === 'POST' ? /^\/api\/pulls\/(\d+)\/merge$/.exec(path) : null;
+    if (mergeMatch) {
+      return json(res, 200, remote.merge(Number(mergeMatch[1])));
     }
     if (req.method === 'POST' && path === '/api/reset') {
       if (req.headers['content-type'] !== 'application/json') return json(res, 415, { message: 'Expected JSON' });
