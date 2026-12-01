@@ -1,11 +1,12 @@
 {
   "name": "post-master",
-  "version": "1.0.6",
+  "version": "1.0.7",
   "description": "Obsidian digital garden & blog publisher with atomic GitHub sync, shortcode live preview, site stats, and visual site configuration.",
   "main": "main.js",
   "scripts": {
     "build": "node scripts/build.cjs",
-    "test": "npm run build && node --test tests/*.test.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run typecheck && npm run build && node --test tests/*.test.mjs",
     "package": "node scripts/package-release.cjs",
     "demo": "node demo/server.mjs",
     "demo:vault": "npm run --silent build && node demo/create-vault.mjs",
@@ -22,7 +23,8 @@
   ],
   "license": "MIT",
   "devDependencies": {
-    "esbuild": "0.28.2"
+    "esbuild": "0.28.2",
+    "typescript": "5.9.3"
   },
   "author": "Weichen (微尘)",
   "engines": {

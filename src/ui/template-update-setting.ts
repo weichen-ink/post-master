@@ -6,6 +6,17 @@ import {
 } from '../core/template-updater';
 import { settingRow, settingsLink } from './settings-layout';
 
+const CONFLICT_LIST_LIMIT = 20;
+
+function repoFileUrl(
+  target: { owner: string; repo: string; branch: string; prefix: string },
+  path: string,
+): string {
+  const encode = (value: string) => value.split('/').map(encodeURIComponent).join('/');
+  return `https://github.com/${encodeURIComponent(target.owner)}/${encodeURIComponent(target.repo)}` +
+    `/blob/${encode(target.branch)}/${encode(target.prefix + path)}`;
+}
+
 export function renderTemplateUpdateSetting(parent: HTMLElement, plugin: PostMasterPlugin): void {
   const t = plugin.t.bind(plugin);
   const setting = settingRow(parent, '🔄', t('templateUpdateTitle'));
@@ -94,9 +105,23 @@ export function renderTemplateUpdateSetting(parent: HTMLElement, plugin: PostMas
         status = { kind: 'failed', error: error instanceof Error ? error.message : String(error) };
         button.buttonEl.classList.remove('mod-cta');
         button.setDisabled(false).setButtonText(t('templateCheck'));
-        description.setText(error instanceof TemplateConflict
-          ? t('templateConflict', { paths: error.paths.join(', ') })
-          : t('templateUpdateFailed', { error: status.error }));
+        description.empty();
+        if (error instanceof TemplateConflict && target) {
+          description.setText(t('templateConflict'));
+          const list = description.createEl('ul', { cls: 'pm-template-conflicts' });
+          for (const path of error.paths.slice(0, CONFLICT_LIST_LIMIT)) {
+            const item = list.createEl('li');
+            const href = repoFileUrl(target, path);
+            settingsLink(item, path, href);
+          }
+          if (error.paths.length > CONFLICT_LIST_LIMIT) {
+            list.createEl('li', {
+              text: t('templateConflictMore', { count: error.paths.length - CONFLICT_LIST_LIMIT }),
+            });
+          }
+        } else {
+          description.setText(t('templateUpdateFailed', { error: status.error }));
+        }
       }
     });
 

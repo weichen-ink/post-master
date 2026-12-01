@@ -74,6 +74,36 @@ function updateBranchPrefix(client: GitHubApiClient, release: Release): string {
   return `post-master/template-${release.version}-${key}-`;
 }
 
+const SUMMARY_LIST_LIMIT = 30;
+
+function changeSummary(
+  changes: GitTreeChange[],
+  prefix: string,
+  target: Map<string, GitTreeFile>,
+): string {
+  const groups = { added: [] as string[], modified: [] as string[], removed: [] as string[] };
+  for (const change of changes) {
+    const path = change.path.slice(prefix.length);
+    if (!change.sha) groups.removed.push(path);
+    else if (target.has(change.path)) groups.modified.push(path);
+    else groups.added.push(path);
+  }
+  const lines = [
+    '**Summary:** ' + groups.added.length + ' added, ' + groups.modified.length +
+      ' modified, ' + groups.removed.length + ' removed.\n',
+  ];
+  for (const [label, paths] of Object.entries(groups)) {
+    if (!paths.length) continue;
+    lines.push('<details><summary>' + label + ' (' + paths.length + ')</summary>\n');
+    for (const path of paths.sort().slice(0, SUMMARY_LIST_LIMIT)) lines.push('- `' + path + '`');
+    if (paths.length > SUMMARY_LIST_LIMIT) {
+      lines.push('- … and ' + (paths.length - SUMMARY_LIST_LIMIT) + ' more');
+    }
+    lines.push('\n</details>\n');
+  }
+  return lines.join('\n');
+}
+
 export class TemplateUpdater {
   private cache = new Map<string, { status: TemplateStatus; checkedAt: number }>();
   private checks = new Map<string, Promise<TemplateStatus>>();
@@ -209,6 +239,8 @@ export class TemplateUpdater {
     const releaseUrl = TEMPLATE_URL + '/releases/tag/' + encodeURIComponent(latest.tag);
     return client.createUpdatePullRequest(snapshot, changes, branch, title,
       'Updates the website template from v' + installed + ' to v' + latest.version +
-      '. Review the template changes before merging.\n\n[Release notes](' + releaseUrl + ')');
+      '. Review the template changes before merging.\n\n' +
+      changeSummary(changes, client.prefix, target) +
+      '\n[Release notes](' + releaseUrl + ')');
   }
 }

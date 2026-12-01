@@ -18,7 +18,7 @@ import {
 import { createDirectiveLivePreviewExtension } from './directives/live-preview';
 import { TemplateUpdater } from './core/template-updater';
 import { createDirectivePostProcessor } from './directives/reading-view';
-import { translate, type TranslationKey } from './i18n';
+import { resolveActiveLocale, translate, type TranslationKey } from './i18n';
 import type { PostMasterSettings } from './types';
 import { BatchSyncModal } from './ui/batch-sync-modal';
 import { ConfirmEnableShareModal, PostMasterHubModal } from './ui/hub-modal';
@@ -61,6 +61,10 @@ export default class PostMasterPlugin extends Plugin {
   private ribbonEl: HTMLElement | null = null;
   private bookmarkSaveTimer: ReturnType<typeof setTimeout> | null = null;
   private settingsWrite: Promise<void> = Promise.resolve();
+
+  get locale(): 'zh' | 'en' {
+    return resolveActiveLocale(this.settings.language || 'auto');
+  }
 
   t(key: TranslationKey, params?: Record<string, string | number>): string {
     return translate(this.settings.language || 'auto', key, params);

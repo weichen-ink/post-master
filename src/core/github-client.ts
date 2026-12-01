@@ -150,11 +150,13 @@ export class GitHubApiClient {
 
         if (timer) window.clearTimeout(timer);
 
-        if (RETRYABLE_STATUSES.has(response.status) && attempt < maxAttempts) {
-          const retryAfterSec = Number(
-            response.headers?.['retry-after'] || response.headers?.['Retry-After'] || 0
-          );
-          const delayMs = retryAfterSec > 0 ? Math.min(retryAfterSec * 1000, 5000) : 400 * attempt;
+        const retryAfterSec = Number(
+          response.headers?.['retry-after'] || response.headers?.['Retry-After'] || 0
+        );
+        // 403 + Retry-After 是 GitHub 二级限流（secondary rate limit）的信号，值得退避重试
+        const isSecondaryLimit = response.status === 403 && retryAfterSec > 0;
+        if ((RETRYABLE_STATUSES.has(response.status) || isSecondaryLimit) && attempt < maxAttempts) {
+          const delayMs = retryAfterSec > 0 ? Math.min(retryAfterSec * 1000, 60000) : 400 * attempt;
           await new Promise((r) => window.setTimeout(r, delayMs));
           continue;
         }
@@ -181,7 +183,11 @@ export class GitHubApiClient {
         if (timer) window.clearTimeout(timer);
         lastError = err;
         const msg = err instanceof Error ? err.message : String(err);
-        if (attempt < maxAttempts && msg.includes('timed out')) {
+        // requestUrl 无法取消：超时后原请求可能已在服务端生效。
+        // 仅对幂等或重复无害的请求重试（GET/PATCH，以及内容寻址的 blob/tree/commit 创建）；
+        // 创建 PR、创建 ref 等 POST 重试可能产生重复资源或 422，直接抛出让用户重试。
+        const safeToRetry = method !== 'POST' || /\/git\/(blobs|trees|commits)(\?|$)/.test(endpoint);
+        if (attempt < maxAttempts && msg.includes('timed out') && safeToRetry) {
           await new Promise((r) => window.setTimeout(r, 400 * attempt));
           continue;
         }

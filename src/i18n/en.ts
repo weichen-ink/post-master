@@ -335,7 +335,8 @@ export const en: Record<TranslationKey, string> = {
   templateReleaseNotes: 'Release notes',
   templateCheckFailed: 'Update check failed. {error}',
   templateUpdateFailed: 'Could not create the update PR. {error}',
-  templateConflict: 'Merge these customized template files manually. {paths}',
+  templateConflict: 'Update stopped. These template files were changed both in your site and in the new release. Merge them manually, or revert your changes to those files, then try again.',
+  templateConflictMore: '…and {count} more',
 
   setSecWebsite: 'Website',
   setOpenBtn: 'Open',

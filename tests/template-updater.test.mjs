@@ -46,6 +46,9 @@ test('Automatic template checks are cached and read-only; a pending PR is reused
   assert.equal(remote.head, head);
   assert.match(url, /\/pull\/1$/);
   assert.deepEqual(remote.review(1).files.sort(), ['.post-master-template-version', 'src/styles/components/surfaces.css']);
+  const prBody = remote.status().pulls[0].body;
+  assert.match(prBody, /\*\*Summary:\*\* \d+ added, \d+ modified, \d+ removed/);
+  assert.match(prBody, /`src\/styles\/components\/surfaces\.css`/);
   await client.writeJsonFile('site.config.json', { title: 'New title' }, 'Website settings');
   assert.notEqual(remote.head, head);
   assert.equal((await updater.check(client, true)).prUrl, url);

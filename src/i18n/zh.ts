@@ -333,7 +333,8 @@ export const zh = {
   templateReleaseNotes: '版本说明',
   templateCheckFailed: '检查失败。{error}',
   templateUpdateFailed: '创建更新 PR 失败。{error}',
-  templateConflict: '以下模板文件也在站点仓库中改过，请手动合并。{paths}',
+  templateConflict: '更新已停止：以下模板文件在你的站点和新版本中都被修改过。请手动合并，或还原你对这些文件的修改后重试。',
+  templateConflictMore: '…另有 {count} 个',
 
   setSecWebsite: '网站',
   setOpenBtn: '打开',

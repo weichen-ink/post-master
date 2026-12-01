@@ -1382,6 +1382,17 @@ button.pm-hub-card:not(:disabled):hover .pm-hub-card-icon {
   color: var(--color-orange, #b45309);
 }
 
+.pm-template-conflicts {
+  margin: 6px 0 0;
+  padding-inline-start: 18px;
+  max-height: 160px;
+  overflow-y: auto;
+}
+
+.pm-template-conflicts a {
+  word-break: break-all;
+}
+
 .pm-template-recheck {
   padding: 0 8px;
 }

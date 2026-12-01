@@ -162,7 +162,7 @@ export function createRemote(siteConfig, onPush) {
         if (!refs.has(body?.head) || body?.base !== branch || pulls.some((pr) => pr.head === body.head)) {
           fail(422, 'Invalid or existing update pull request');
         }
-        const pr = { number: pulls.length + 1, title: body.title, head: body.head, base: branch };
+        const pr = { number: pulls.length + 1, title: body.title, body: body.body, head: body.head, base: branch };
         pulls.push(pr);
         return pr;
       }
