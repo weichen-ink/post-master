@@ -142,6 +142,14 @@ export function classifyManagedRepoPath(
   return null;
 }
 
+function hasControlChars(value: string): boolean {
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) return true;
+  }
+  return false;
+}
+
 /**
  * Security helper: allow only safe navigation protocols in rendered DOM attributes.
  * Blocks `javascript:`, `vbscript:`, `data:`, protocol-relative `//`, and backslash `\\`.
@@ -149,7 +157,7 @@ export function classifyManagedRepoPath(
 export function sanitizeSafeUrl(rawUrl?: string, fallback = '#'): string {
   if (!rawUrl) return fallback;
   const trimmed = rawUrl.trim();
-  if (!trimmed || /[\u0000-\u001F\u007F]/.test(trimmed)) return fallback;
+  if (!trimmed || hasControlChars(trimmed)) return fallback;
 
   // Explicitly block protocol-relative URLs and backslash-confused origins
   if (trimmed.startsWith('//') || trimmed.startsWith('\\\\') || trimmed.startsWith('/\\')) {
@@ -187,7 +195,7 @@ export function sanitizeSafeUrl(rawUrl?: string, fallback = '#'): string {
 export function sanitizeImageUrl(rawUrl?: string, fallback = ''): string {
   if (!rawUrl) return fallback;
   const trimmed = rawUrl.trim();
-  if (!trimmed || /[\u0000-\u001F\u007F]/.test(trimmed)) return fallback;
+  if (!trimmed || hasControlChars(trimmed)) return fallback;
   if (trimmed.startsWith('//') || trimmed.startsWith('\\\\') || trimmed.startsWith('/\\')) {
     return fallback;
   }

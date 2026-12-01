@@ -45,7 +45,7 @@ export class SiteConfigPage {
   private remoteInvalidRoot = false;
   private remoteRepaired = false;
   private customNotice: { tone: ToolbarTone; text: string } | null = null;
-  private draftSaveTimer: ReturnType<typeof setTimeout> | null = null;
+  private draftSaveTimer: number | null = null;
 
   private toolbarEl: HTMLElement | null = null;
   private statusEl: HTMLElement | null = null;
@@ -89,7 +89,7 @@ export class SiteConfigPage {
 
   dispose(): void {
     if (this.draftSaveTimer) {
-      clearTimeout(this.draftSaveTimer);
+      window.clearTimeout(this.draftSaveTimer);
       this.draftSaveTimer = null;
       void this.saveDraft();
     }
@@ -99,7 +99,7 @@ export class SiteConfigPage {
 
   private async saveDraft(): Promise<void> {
     if (this.draftSaveTimer) {
-      clearTimeout(this.draftSaveTimer);
+      window.clearTimeout(this.draftSaveTimer);
       this.draftSaveTimer = null;
     }
     const key = this.target?.key ?? 'unconfigured';
@@ -114,8 +114,8 @@ export class SiteConfigPage {
 
   private onLocalChange(): void {
     this.customNotice = null;
-    if (this.draftSaveTimer) clearTimeout(this.draftSaveTimer);
-    this.draftSaveTimer = setTimeout(() => {
+    if (this.draftSaveTimer) window.clearTimeout(this.draftSaveTimer);
+    this.draftSaveTimer = window.setTimeout(() => {
       this.draftSaveTimer = null;
       void this.saveDraft().catch(() => {});
     }, 400);
@@ -179,7 +179,7 @@ export class SiteConfigPage {
 
     this.chipsEl.empty();
     if (showChips) {
-      this.chipsEl.style.display = '';
+      this.chipsEl.removeClass('pm-hidden');
       for (const field of diffs) {
         this.chipsEl.createSpan({
           cls: 'pm-site-cfg-diff-chip',
@@ -187,7 +187,7 @@ export class SiteConfigPage {
         });
       }
     } else {
-      this.chipsEl.style.display = 'none';
+      this.chipsEl.addClass('pm-hidden');
     }
 
     if (this.fieldsEl) this.fieldsEl.disabled = this.busy;

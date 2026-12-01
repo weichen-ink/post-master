@@ -526,7 +526,7 @@ function renderBookmark(
     cls: 'bookmark__description',
     text: descText,
   });
-  if (!descText) descEl.style.display = 'none';
+  if (!descText) descEl.addClass('pm-hidden');
 
   const metaEl = contentEl.createDiv({ cls: 'bookmark__meta' });
   const safeCachedFavicon = cached?.favicon ? sanitizeImageUrl(cached.favicon) : '';
@@ -573,7 +573,7 @@ function renderBookmark(
       }
       if (!explicitDesc && fetched.description) {
         descEl.setText(fetched.description);
-        descEl.style.display = '';
+        descEl.removeClass('pm-hidden');
       }
       if (!explicitSite && fetched.siteName) {
         siteSpan.setText(fetched.siteName);

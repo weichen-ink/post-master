@@ -76,7 +76,7 @@ export default class PostMasterPlugin extends Plugin {
 
   onunload(): void {
     if (this.bookmarkSaveTimer) {
-      clearTimeout(this.bookmarkSaveTimer);
+      window.clearTimeout(this.bookmarkSaveTimer);
       this.bookmarkSaveTimer = null;
       void this.saveSettings();
     }
@@ -117,7 +117,8 @@ export default class PostMasterPlugin extends Plugin {
     const show = this.settings.enableSidebarRibbon !== false;
 
     if (this.ribbonEl) {
-      this.ribbonEl.style.display = show ? '' : 'none';
+      if (show) this.ribbonEl.removeClass('pm-hidden');
+      else this.ribbonEl.addClass('pm-hidden');
       this.ribbonEl.setAttribute?.('aria-label', this.t('cmdOpenHub'));
       return;
     }
@@ -255,9 +256,9 @@ export default class PostMasterPlugin extends Plugin {
 
   private scheduleBookmarkCacheSave(): void {
     if (this.bookmarkSaveTimer) {
-      clearTimeout(this.bookmarkSaveTimer);
+      window.clearTimeout(this.bookmarkSaveTimer);
     }
-    this.bookmarkSaveTimer = setTimeout(() => {
+    this.bookmarkSaveTimer = window.setTimeout(() => {
       this.bookmarkSaveTimer = null;
       void this.saveSettings();
     }, 1000);

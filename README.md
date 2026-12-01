@@ -64,3 +64,20 @@
 - 配套站点模板：[post-master-template](https://github.com/weichen-ink/post-master-template)
 - 问题反馈与建议：[GitHub Issues](https://github.com/weichen-ink/post-master/issues)
 - 开源协议：[MIT License](./LICENSE)
+
+---
+
+## English
+
+**Post Master** is an Obsidian publishing plugin paired with [post-master-template](https://github.com/weichen-ink/post-master-template). It lets you write, preview rich layout blocks, and publish opt-in notes (`share: true`) directly to GitHub without leaving Obsidian. See the [full English README](./README.en.md) for more details.
+
+### Installation
+
+1. Install and enable **Post Master** from Obsidian Community Plugins (or manually copy `main.js`, `manifest.json`, and `styles.css` from [Releases](https://github.com/weichen-ink/post-master/releases) into `.obsidian/plugins/post-master/`).
+2. Create your site repository from [post-master-template](https://github.com/weichen-ink/post-master-template) and deploy it on Vercel, Cloudflare Pages, or GitHub Pages.
+
+### Usage
+
+1. Open **Settings → Post Master → GitHub connection**, enter your repository owner, repository name, branch (`main`), and a Fine-grained GitHub Personal Access Token with **Contents (Read and write)** permission, then click **Test**.
+2. Open any note, click the **Post Master** ribbon icon to open the hub, and click **Publish note** (or **Batch sync** to sync your vault). Only notes marked `share: true` and their referenced attachments are published.
+

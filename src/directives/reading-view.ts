@@ -57,7 +57,6 @@ export function createDirectivePostProcessor(bridge: ReadingViewHostBridge) {
   return (el: HTMLElement, ctx: MarkdownPostProcessorContext) => {
     if (el.classList.contains('pm-directive-hidden-continuation')) {
       el.removeClass('pm-directive-hidden-continuation');
-      el.style.display = '';
     }
     if (!bridge.isEnabled()) return;
 
@@ -78,7 +77,6 @@ export function createDirectivePostProcessor(bridge: ReadingViewHostBridge) {
           ) {
             el.empty();
             el.addClass('pm-directive-hidden-continuation');
-            el.style.display = 'none';
             return;
           }
 

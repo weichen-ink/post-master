@@ -23,10 +23,10 @@ let modalOpeningInFrame = false;
 
 export const nextFrame = (): Promise<void> =>
   new Promise((resolve) => {
-    if (typeof requestAnimationFrame === 'function') {
-      requestAnimationFrame(() => resolve());
+    if (typeof window.requestAnimationFrame === 'function') {
+      window.requestAnimationFrame(() => resolve());
     } else {
-      setTimeout(resolve, 0);
+      window.setTimeout(resolve, 0);
     }
   });
 
@@ -41,15 +41,15 @@ export function modalChrome(modal: NavigableModal): ModalChromeRefs | null {
     ) as HTMLElement | null;
     if (nativeClose) {
       nativeClose.hidden = true;
-      nativeClose.style.display = 'none';
+      nativeClose.addClass('pm-hidden');
     }
     const nativeHeader = root.querySelector?.('.modal-header') as HTMLElement | null;
     if (nativeHeader && !nativeHeader.textContent?.trim()) {
-      nativeHeader.style.display = 'none';
+      nativeHeader.addClass('pm-hidden');
     }
     const nativeTitle = root.querySelector?.('.modal-title') as HTMLElement | null;
     if (nativeTitle && !nativeTitle.textContent?.trim()) {
-      nativeTitle.style.display = 'none';
+      nativeTitle.addClass('pm-hidden');
     }
 
     const bar = root.createDiv({ cls: 'pm-modal-nav' });
@@ -106,7 +106,7 @@ export class HubNavigator {
     if (!this.active || this.busy || this.child) return;
     this.busy = true;
     this.home.hidden = true;
-    this.home.style.display = 'none';
+    this.home.addClass('pm-hidden');
 
     const panel = this.host.contentEl.createDiv({ cls: 'pm-hub-page' });
     child.modalEl = this.host.modalEl;
@@ -172,7 +172,7 @@ export class HubNavigator {
     this.cleanupChild();
     this.busy = false;
     this.home.hidden = false;
-    this.home.style.display = '';
+    this.home.removeClass('pm-hidden');
     this.host.lastAction?.focus?.();
   }
 

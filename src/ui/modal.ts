@@ -42,8 +42,7 @@ export function createProgressWidget(
   opts: { initialText: string; cancelLabel?: string }
 ): ProgressWidget {
   const controller = new AbortController();
-  const box = parentEl.createDiv({ cls: 'pm-section-box pm-progress-box' });
-  box.style.display = 'none';
+  const box = parentEl.createDiv({ cls: 'pm-section-box pm-progress-box pm-hidden' });
 
   const topRow = box.createDiv({ cls: 'pm-progress-top' });
   const statusSpan = topRow.createSpan({ cls: 'pm-progress-text', text: opts.initialText });
@@ -66,10 +65,10 @@ export function createProgressWidget(
   return {
     signal: controller.signal,
     show() {
-      box.style.display = 'block';
+      box.removeClass('pm-hidden');
     },
     hide() {
-      box.style.display = 'none';
+      box.addClass('pm-hidden');
     },
     abort() {
       controller.abort();

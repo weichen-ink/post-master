@@ -43,8 +43,16 @@ function isNewer(latest: string, installed: string): boolean {
   return difference !== -1 && remote[difference] > current[difference];
 }
 
+function hasControlChars(str: string): boolean {
+  for (let i = 0; i < str.length; i++) {
+    const code = str.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) return true;
+  }
+  return false;
+}
+
 export function isTemplateFile(path: string): boolean {
-  return !/[\\\u0000-\u001f]/.test(path) &&
+  return !path.includes('\\') && !hasControlChars(path) &&
     path.split('/').every((part) => part && part !== '.' && part !== '..' && part.toLowerCase() !== '.git') &&
     (ROOT_FILES.has(path) || TEMPLATE_FOLDERS.test(path));
 }

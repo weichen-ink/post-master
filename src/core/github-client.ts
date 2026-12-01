@@ -128,10 +128,10 @@ export class GitHubApiClient {
     let lastError: unknown;
 
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-      let timer: ReturnType<typeof setTimeout> | null = null;
+      let timer: number | null = null;
       try {
         const timeoutPromise = new Promise<never>((_, reject) => {
-          timer = setTimeout(
+          timer = window.setTimeout(
             () => reject(new Error(`GitHub API request timed out after ${REQUEST_TIMEOUT_MS / 1000}s`)),
             REQUEST_TIMEOUT_MS
           );
@@ -148,41 +148,41 @@ export class GitHubApiClient {
           timeoutPromise,
         ]);
 
-        if (timer) clearTimeout(timer);
+        if (timer) window.clearTimeout(timer);
 
         if (RETRYABLE_STATUSES.has(response.status) && attempt < maxAttempts) {
           const retryAfterSec = Number(
             response.headers?.['retry-after'] || response.headers?.['Retry-After'] || 0
           );
           const delayMs = retryAfterSec > 0 ? Math.min(retryAfterSec * 1000, 5000) : 400 * attempt;
-          await new Promise((r) => setTimeout(r, delayMs));
+          await new Promise((r) => window.setTimeout(r, delayMs));
           continue;
         }
 
-        let parsedJson: any = null;
+        let parsedJson: Record<string, unknown> | null = null;
         try {
-          parsedJson = response.json ?? (response.text ? JSON.parse(response.text) : null);
+          parsedJson = (response.json ?? (response.text ? JSON.parse(response.text) : null)) as Record<string, unknown> | null;
         } catch {
           parsedJson = null;
         }
 
         if (response.status >= 400) {
-          const apiMsg = parsedJson?.message || `HTTP ${response.status}`;
+          const apiMsg = (typeof parsedJson?.message === 'string' && parsedJson.message) || `HTTP ${response.status}`;
           // Never echo authorization token in error messages
           throw new Error(`GitHub API ${response.status}: ${apiMsg}`);
         }
 
         return {
           status: response.status,
-          json: parsedJson,
+          json: parsedJson as T,
           headers: response.headers || {},
         };
       } catch (err) {
-        if (timer) clearTimeout(timer);
+        if (timer) window.clearTimeout(timer);
         lastError = err;
         const msg = err instanceof Error ? err.message : String(err);
         if (attempt < maxAttempts && msg.includes('timed out')) {
-          await new Promise((r) => setTimeout(r, 400 * attempt));
+          await new Promise((r) => window.setTimeout(r, 400 * attempt));
           continue;
         }
         throw err;

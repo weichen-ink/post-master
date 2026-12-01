@@ -170,8 +170,8 @@ export class PostMasterSettingTab extends PluginSettingTab {
           .setCta()
           .onClick(async () => {
             btn.setDisabled(true);
-            statusFeedback.style.display = 'block';
             statusFeedback.className = 'pm-settings-conn-status';
+            statusFeedback.removeClass('pm-hidden');
             statusFeedback.setText(t('statusConnecting'));
 
             try {
@@ -211,8 +211,7 @@ export class PostMasterSettingTab extends PluginSettingTab {
       });
     }
 
-    const statusFeedback = ghCard.createDiv({ cls: 'pm-settings-conn-status', attr: { role: 'status' } });
-    statusFeedback.style.display = 'none';
+    const statusFeedback = ghCard.createDiv({ cls: 'pm-settings-conn-status pm-hidden', attr: { role: 'status' } });
 
     if (__POST_MASTER_LOCAL_EXPORT__ && !Platform?.isMobile) {
       const localCard = section('setSecLocal', '📤');

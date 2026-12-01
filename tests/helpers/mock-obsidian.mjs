@@ -589,6 +589,8 @@ export function loadCompiledPlugin({
     'module',
     'exports',
     'document',
+    'window',
+    'createDiv',
     'requestAnimationFrame',
     bundleCode
   );
@@ -596,12 +598,25 @@ export function loadCompiledPlugin({
   const mockDocument = {
     createElement: (tag) => new MockElement(tag),
   };
+  const mockWindow = {
+    setTimeout: (...args) => setTimeout(...args),
+    clearTimeout: (...args) => clearTimeout(...args),
+    requestAnimationFrame: (cb) => setImmediate(cb),
+  };
+  const createDiv = (info) => {
+    const el = new MockElement('div');
+    if (typeof info === 'string') el.addClass(info);
+    else if (info?.cls) el.addClass(info.cls);
+    return el;
+  };
 
   fn(
     customRequire,
     mod,
     mod.exports,
     mockDocument,
+    mockWindow,
+    createDiv,
     (cb) => setImmediate(cb)
   );
 
@@ -638,11 +653,24 @@ export function loadInternalTsModule(entryRelPath, hostOpts = {}) {
 
   const mod = { exports: {} };
   const mockDocument = { createElement: (tag) => new MockElement(tag) };
-  new Function('require', 'module', 'exports', 'document', compiled)(
+  const mockWindow = {
+    setTimeout: (...args) => setTimeout(...args),
+    clearTimeout: (...args) => clearTimeout(...args),
+    requestAnimationFrame: (cb) => setImmediate(cb),
+  };
+  const createDiv = (info) => {
+    const el = new MockElement('div');
+    if (typeof info === 'string') el.addClass(info);
+    else if (info?.cls) el.addClass(info.cls);
+    return el;
+  };
+  new Function('require', 'module', 'exports', 'document', 'window', 'createDiv', compiled)(
     customRequire,
     mod,
     mod.exports,
-    mockDocument
+    mockDocument,
+    mockWindow,
+    createDiv
   );
   return mod.exports;
 }

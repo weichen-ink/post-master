@@ -154,7 +154,7 @@ test('side media takes exactly the first paragraph across Reading View sections'
   postprocess(imageSection, { ...ctx, getSectionInfo: () => ({ text: doc, lineStart: 0, lineEnd: 0 }) });
   postprocess(textSection, { ...ctx, getSectionInfo: () => ({ text: doc, lineStart: 2, lineEnd: 3 }) });
   assert.match(imageSection.querySelector('.pm-media-prose').textContent, /wraps around/);
-  assert.equal(textSection.style.display, 'none');
+  assert.equal(textSection.classList.contains('pm-directive-hidden-continuation'), true);
 
   const heading = '::media{align="left"}\r\n\r\nHeading\r\n=======';
   assert.equal(parserMod.includeMediaParagraphs(parserMod.parseDocumentDirectives(heading), heading)[0].endLine, 0);

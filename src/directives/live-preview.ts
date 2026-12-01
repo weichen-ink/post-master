@@ -90,8 +90,7 @@ export function createDirectiveLivePreviewExtension(bridge: LivePreviewHostBridg
         this.component = null;
       }
 
-      const hostEl = document.createElement('div');
-      hostEl.className = 'pm-cm-shortcode-widget';
+      const hostEl = createDiv({ cls: 'pm-cm-shortcode-widget' });
 
       this.component = new Component();
       this.component.load();

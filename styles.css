@@ -1350,7 +1350,8 @@ button.pm-hub-card:not(:disabled):hover .pm-hub-card-icon {
 }
 
 /* 3. Buttons */
-.pm-directive-scope .directive-button {
+.pm-directive-scope .directive-button,
+.pm-directive-scope a.directive-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1358,7 +1359,7 @@ button.pm-hub-card:not(:disabled):hover .pm-hub-card-icon {
   border-radius: 999px;
   font-size: 13.5px;
   font-weight: 600;
-  text-decoration: none !important;
+  text-decoration: none;
   border: 1px solid transparent;
   transition: filter 0.15s ease, transform 0.15s ease;
   cursor: pointer;
@@ -1546,11 +1547,12 @@ button.pm-hub-card:not(:disabled):hover .pm-hub-card-icon {
   gap: var(--gap, 14px);
 }
 
-.pm-directive-scope .directive-card {
+.pm-directive-scope .directive-card,
+.pm-directive-scope a.directive-card {
   display: flex;
   overflow: hidden;
-  text-decoration: none !important;
-  color: var(--text-normal) !important;
+  text-decoration: none;
+  color: var(--text-normal);
 }
 
 .pm-directive-scope .cards-grid.layout-vertical .directive-card {
@@ -1856,6 +1858,11 @@ button.pm-hub-card:not(:disabled):hover .pm-hub-card-icon {
     border-left: 0;
     border-top: 1px solid var(--pm-card-border);
   }
+}
+
+.pm-hidden,
+.pm-directive-hidden-continuation {
+  display: none;
 }
 
 .pm-form-hint {
