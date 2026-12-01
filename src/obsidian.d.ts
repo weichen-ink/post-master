@@ -12,7 +12,7 @@ declare module 'obsidian' {
     status: number;
     headers: Record<string, string>;
     arrayBuffer: ArrayBuffer;
-    json: any;
+    json: unknown;
     text: string;
   }
 
@@ -21,8 +21,8 @@ declare module 'obsidian' {
   export function getLanguage(): string;
   export function normalizePath(path: string): string;
 
-  export const editorLivePreviewField: any;
-  export const editorInfoField: any;
+  export const editorLivePreviewField: unknown;
+  export const editorInfoField: unknown;
 
   export const Platform: {
     isMobile: boolean;
@@ -55,7 +55,7 @@ declare module 'obsidian' {
   }
 
   export interface FrontMatterCache {
-    [key: string]: any;
+    [key: string]: unknown;
   }
 
   export interface CachedMetadata {
@@ -79,7 +79,7 @@ declare module 'obsidian' {
     modify(file: TFile, data: string): Promise<void>;
     process?(file: TFile, fn: (data: string) => string): Promise<string>;
     getResourcePath(file: TFile): string;
-    adapter: any;
+    adapter: unknown;
   }
 
   export interface SecretStorage {
@@ -117,21 +117,26 @@ declare module 'obsidian' {
     setTitle(title: string | DocumentFragment): this;
     setIcon(icon: string | null): this;
     setDisabled(disabled: boolean): this;
-    onClick(callback: (evt: MouseEvent | KeyboardEvent) => any): this;
+    onClick(callback: (evt: MouseEvent | KeyboardEvent) => unknown): this;
     setSubmenu(): Menu;
   }
 
   export class Menu {
-    addItem(cb: (item: MenuItem) => any): this;
+    addItem(cb: (item: MenuItem) => unknown): this;
     addSeparator(): this;
   }
 
+  export interface EventRef {
+    readonly _opaque?: never;
+  }
+
   export class Workspace {
+    activeEditor?: { editor?: Editor | null };
     getActiveFile(): TFile | null;
-    getActiveViewOfType<T>(type: new (...args: any[]) => T): T | null;
+    getActiveViewOfType<T>(type: new (...args: never[]) => T): T | null;
     openLinkText?(linktext: string, sourcePath: string, newLeaf?: boolean | string): Promise<void>;
-    on(name: 'file-menu', callback: (menu: Menu, file: TAbstractFile, source: string) => any): any;
-    on(name: 'editor-menu', callback: (menu: Menu, editor: Editor, info: any) => any): any;
+    on(name: 'file-menu', callback: (menu: Menu, file: TAbstractFile, source: string) => unknown): EventRef;
+    on(name: 'editor-menu', callback: (menu: Menu, editor: Editor, info: unknown) => unknown): EventRef;
     updateOptions(): void;
   }
 
@@ -154,8 +159,8 @@ declare module 'obsidian' {
     load(): void;
     unload(): void;
     addChild<T extends Component>(component: T): T;
-    register(cb: () => any): void;
-    registerEvent(eventRef: any): void;
+    register(cb: () => unknown): void;
+    registerEvent(eventRef: EventRef): void;
   }
 
   export class MarkdownRenderChild extends Component {
@@ -167,8 +172,8 @@ declare module 'obsidian' {
     register(
       modifiers: string[],
       key: string | null,
-      func: (evt: KeyboardEvent, ctx: any) => boolean | void
-    ): any;
+      func: (evt: KeyboardEvent, ctx: unknown) => boolean | void
+    ): unknown;
   }
 
   export interface PluginManifest {
@@ -185,7 +190,7 @@ declare module 'obsidian' {
   export interface MarkdownPostProcessorContext {
     docId: string;
     sourcePath: string;
-    frontmatter: any;
+    frontmatter: Record<string, unknown> | undefined;
     addChild(child: Component): void;
     getSectionInfo(el: HTMLElement): {
       text: string;
@@ -208,23 +213,23 @@ declare module 'obsidian' {
     app: App;
     manifest: PluginManifest;
     constructor(app: App, manifest: PluginManifest);
-    loadData(): Promise<any>;
-    saveData(data: any): Promise<void>;
-    addRibbonIcon(icon: string, title: string, callback: (evt: MouseEvent) => any): HTMLElement;
+    loadData(): Promise<unknown>;
+    saveData(data: unknown): Promise<void>;
+    addRibbonIcon(icon: string, title: string, callback: (evt: MouseEvent) => unknown): HTMLElement;
     addCommand(command: {
       id: string;
       name: string;
       icon?: string;
-      callback?: () => any;
-      editorCallback?: (editor: Editor, view: any) => any;
+      callback?: () => unknown;
+      editorCallback?: (editor: Editor, view: unknown) => unknown;
       checkCallback?: (checking: boolean) => boolean | void;
-    }): any;
+    }): unknown;
     addSettingTab(settingTab: PluginSettingTab): void;
-    registerEditorExtension(extension: any): void;
+    registerEditorExtension(extension: unknown): void;
     registerMarkdownPostProcessor(
-      postProcessor: (el: HTMLElement, ctx: MarkdownPostProcessorContext) => Promise<any> | void,
+      postProcessor: (el: HTMLElement, ctx: MarkdownPostProcessorContext) => Promise<void> | void,
       sortOrder?: number
-    ): any;
+    ): unknown;
   }
 
   export class Modal {
@@ -249,22 +254,32 @@ declare module 'obsidian' {
     hide(): void;
   }
 
-  interface TextControl<T> {
+  export interface TextControl<T> {
     inputEl: T;
     setPlaceholder(placeholder: string): this;
     setValue(value: string): this;
-    onChange(callback: (value: string) => any): this;
+    onChange(callback: (value: string) => unknown): this;
   }
 
-  interface ToggleControl {
+  export interface ToggleControl {
     setValue(value: boolean): this;
-    onChange(callback: (value: boolean) => any): this;
+    onChange(callback: (value: boolean) => unknown): this;
   }
 
-  interface DropdownControl {
+  export interface DropdownControl {
     addOption(value: string, display: string): this;
     setValue(value: string): this;
-    onChange(callback: (value: string) => any): this;
+    onChange(callback: (value: string) => unknown): this;
+  }
+
+  export interface ButtonControl {
+    buttonEl: HTMLButtonElement;
+    setButtonText(name: string): this;
+    setIcon(icon: string): this;
+    setCta(): this;
+    setWarning(): this;
+    setDisabled(disabled: boolean): this;
+    onClick(callback: (evt: MouseEvent) => unknown): this;
   }
 
   export class Setting {
@@ -278,23 +293,16 @@ declare module 'obsidian' {
     setDesc(desc: string | DocumentFragment): this;
     setHeading(): this;
     setClass(cls: string): this;
-    addText(cb: (component: TextControl<HTMLInputElement>) => any): this;
-    addTextArea(cb: (component: TextControl<HTMLTextAreaElement>) => any): this;
-    addToggle(cb: (component: ToggleControl) => any): this;
-    addDropdown(cb: (component: DropdownControl) => any): this;
-    addButton(cb: (component: {
-      buttonEl: HTMLButtonElement;
-      setButtonText(name: string): any;
-      setIcon(icon: string): any;
-      setCta(): any;
-      setWarning(): any;
-      setDisabled(disabled: boolean): any;
-      onClick(callback: (evt: MouseEvent) => any): any;
-    }) => any): this;
+    addText(cb: (component: TextControl<HTMLInputElement>) => unknown): this;
+    addTextArea(cb: (component: TextControl<HTMLTextAreaElement>) => unknown): this;
+    addToggle(cb: (component: ToggleControl) => unknown): this;
+    addDropdown(cb: (component: DropdownControl) => unknown): this;
+    addButton(cb: (component: ButtonControl) => unknown): this;
   }
 }
 
-declare function require(moduleId: string): any;
+declare function require(moduleId: string): unknown;
+declare function createDiv(o?: DomElementInfo | string): HTMLDivElement;
 declare const __POST_MASTER_LOCAL_EXPORT__: boolean;
 
 interface HTMLElement {

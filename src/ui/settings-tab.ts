@@ -215,39 +215,45 @@ export class PostMasterSettingTab extends PluginSettingTab {
 
     if (__POST_MASTER_LOCAL_EXPORT__ && !Platform?.isMobile) {
       const localCard = section('setSecLocal', '📤');
+      let localDetailsEl: HTMLElement | null = null;
       row(localCard, '📤', 'setEnableLocalName', 'setEnableLocalDesc')
         .addToggle((tg) =>
           tg.setValue(this.plugin.settings.enableLocalExport).onChange(async (val) => {
             this.plugin.settings.enableLocalExport = val;
             await this.plugin.saveSettings();
-            this.display();
+            if (localDetailsEl) {
+              if (val) localDetailsEl.removeClass('pm-hidden');
+              else localDetailsEl.addClass('pm-hidden');
+            }
           })
         );
 
-      if (this.plugin.settings.enableLocalExport) {
-        row(localCard, '📁', 'setLocalPathName', 'setLocalPathDesc')
-          .addText((txt) =>
-            txt
-              .setPlaceholder('/path/to/post-master-template')
-              .setValue(this.plugin.settings.localTemplatePath)
-              .onChange(async (val) => {
-                this.plugin.settings.localTemplatePath = val.trim();
-                await this.plugin.saveSettings();
-              })
-          );
+      localDetailsEl = localCard.createDiv({
+        cls: this.plugin.settings.enableLocalExport ? 'pm-settings-subrows' : 'pm-settings-subrows pm-hidden',
+      });
 
-        row(localCard, '🔄', 'setLocalSyncNowName', 'setLocalSyncNowDesc')
-          .addButton((btn) =>
-            btn.setButtonText(t('setLocalSyncNowBtn')).onClick(() => {
-              if (!this.plugin.settings.localTemplatePath.trim()) {
-                new Notice(t('hubConnectHint'));
-                return;
-              }
-              this.app.setting?.close?.();
-              void openModalSafely(new BatchSyncModal(this.app, this.plugin, 'local'));
+      row(localDetailsEl, '📁', 'setLocalPathName', 'setLocalPathDesc')
+        .addText((txt) =>
+          txt
+            .setPlaceholder('/path/to/post-master-template')
+            .setValue(this.plugin.settings.localTemplatePath)
+            .onChange(async (val) => {
+              this.plugin.settings.localTemplatePath = val.trim();
+              await this.plugin.saveSettings();
             })
-          );
-      }
+        );
+
+      row(localDetailsEl, '🔄', 'setLocalSyncNowName', 'setLocalSyncNowDesc')
+        .addButton((btn) =>
+          btn.setButtonText(t('setLocalSyncNowBtn')).onClick(() => {
+            if (!this.plugin.settings.localTemplatePath.trim()) {
+              new Notice(t('hubConnectHint'));
+              return;
+            }
+            this.app.setting?.close?.();
+            void openModalSafely(new BatchSyncModal(this.app, this.plugin, 'local'));
+          })
+        );
     }
 
     const pubCard = section('setSecPublishing', '📮');

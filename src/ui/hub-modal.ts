@@ -74,7 +74,7 @@ export class PostMasterHubModal extends PostMasterModal {
         };
       }
     }
-    const fallbackEditor = (this.app.workspace as any)?.activeEditor?.editor || null;
+    const fallbackEditor = this.app.workspace.activeEditor?.editor || null;
     return { editor: fallbackEditor, isReadingMode: false };
   }
 

@@ -1,5 +1,7 @@
 import { Modal, Notice, setIcon } from 'obsidian';
 
+import type { TranslationKey } from '../i18n';
+
 export interface ModalChromeRefs {
   bar: HTMLDivElement;
   title: HTMLDivElement;
@@ -7,11 +9,12 @@ export interface ModalChromeRefs {
 }
 
 export interface NavigableModal extends Modal {
-  plugin?: { t: (key: any, params?: Record<string, string | number>) => string };
+  plugin?: { t: (key: TranslationKey, params?: Record<string, string | number>) => string };
   fromHub?: boolean;
   detachedFromHub?: boolean;
   headingEl?: HTMLElement | null;
   hubAction?: { title: string; icon: string } | null;
+  currentAction?: { title: string; icon: string } | null;
   homeHeading?: HTMLElement | null;
   lastAction?: HTMLButtonElement | null;
   hostNavigator?: HubNavigator | null;
@@ -36,18 +39,18 @@ export function modalChrome(modal: NavigableModal): ModalChromeRefs | null {
   let chrome = modalHeaders.get(root);
   if (!chrome) {
     root.addClass('pm-ui', 'pm-has-chrome');
-    const nativeClose = root.querySelector?.(
+    const nativeClose = root.querySelector<HTMLElement>(
       '.modal-header-button, .modal-close-button, .modal-close'
-    ) as HTMLElement | null;
+    );
     if (nativeClose) {
       nativeClose.hidden = true;
       nativeClose.addClass('pm-hidden');
     }
-    const nativeHeader = root.querySelector?.('.modal-header') as HTMLElement | null;
+    const nativeHeader = root.querySelector<HTMLElement>('.modal-header');
     if (nativeHeader && !nativeHeader.textContent?.trim()) {
       nativeHeader.addClass('pm-hidden');
     }
-    const nativeTitle = root.querySelector?.('.modal-title') as HTMLElement | null;
+    const nativeTitle = root.querySelector<HTMLElement>('.modal-title');
     if (nativeTitle && !nativeTitle.textContent?.trim()) {
       nativeTitle.addClass('pm-hidden');
     }
@@ -112,7 +115,7 @@ export class HubNavigator {
     child.modalEl = this.host.modalEl;
     child.fromHub = true;
     child.hostNavigator = this;
-    child.hubAction = (this.host as any).currentAction || null;
+    child.hubAction = this.host.currentAction || null;
     child.returnToHub = () => this.back();
     child.close = () => this.host.close();
     this.child = child;
@@ -143,7 +146,7 @@ export class HubNavigator {
     if (!this.active || this.busy) return;
     this.cleanupChild();
     if (nextAction) {
-      (this.host as any).currentAction = nextAction;
+      this.host.currentAction = nextAction;
     }
     await this.show(nextChild);
   }
@@ -199,7 +202,7 @@ export class HubNavigator {
 export function moduleHeading(
   modal: NavigableModal,
   target: HTMLElement,
-  opts: { titleKey?: string; rawTitle?: string; icon?: string }
+  opts: { titleKey?: TranslationKey; rawTitle?: string; icon?: string }
 ): HTMLElement {
   const heading = modal.detachedFromHub
     ? target

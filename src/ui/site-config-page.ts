@@ -476,13 +476,11 @@ export class SiteConfigPage {
       '📋',
       'setSiteUrlName',
       this.plugin.settings.siteUrlOverride,
-      async (value) => {
+      (value) => {
         this.plugin.settings.siteUrlOverride = value.trim();
-        try {
-          await this.plugin.saveSettings();
-        } catch {
+        void this.plugin.saveSettings().catch(() => {
           new Notice(t('siteCfgSaveError'));
-        }
+        });
       },
       'https://blog.example.com',
       'setSiteUrlDesc'

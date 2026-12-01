@@ -26,19 +26,13 @@ const releaseAssets = path.join(release, variant);
 fs.mkdirSync(releaseAssets, { recursive: true });
 
 const main = path.join(releaseAssets, 'main.js');
-const result = esbuild.buildSync({
+esbuild.buildSync({
   ...buildOptions,
-  define: { __POST_MASTER_LOCAL_EXPORT__: String(desktop) },
   outfile: main,
-  metafile: true,
 });
-if (!desktop) {
-  assert.ok(!Object.keys(result.metafile.inputs).some((name) => name.endsWith('/local-exporter.ts')),
-    'Market build contains the Node.js local export backend');
-  fs.copyFileSync(main, path.join(root, 'main.js'));
-}
+fs.copyFileSync(main, path.join(root, 'main.js'));
 fs.writeFileSync(path.join(releaseAssets, 'manifest.json'),
-  JSON.stringify({ ...manifest, isDesktopOnly: desktop }, null, 2) + '\n');
+  JSON.stringify(manifest, null, 2) + '\n');
 fs.copyFileSync(path.join(root, 'styles.css'), path.join(releaseAssets, 'styles.css'));
 
 const zip = path.join(release, `post-master-${variant}.zip`);

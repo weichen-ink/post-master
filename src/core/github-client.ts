@@ -270,6 +270,54 @@ export class GitHubApiClient {
     }
   }
 
+  async getLatestBranchCommit(): Promise<{
+    sha: string;
+    shortSha: string;
+    message: string;
+    date: string;
+    htmlUrl: string;
+    rateLimitRemaining: string;
+    rateLimitLimit: string;
+  } | null> {
+    try {
+      const res = await this.request<{
+        sha?: string;
+        html_url?: string;
+        commit?: {
+          message?: string;
+          committer?: { date?: string };
+          author?: { date?: string };
+        };
+      }>(`/repos/${this.owner}/${this.repo}/commits/${encodeBranchRefPath(this.branch)}`);
+      const sha = typeof res.json?.sha === 'string' ? res.json.sha : '';
+      if (!sha) return null;
+      const fullMessage = typeof res.json?.commit?.message === 'string' ? res.json.commit.message : '';
+      const firstLine = fullMessage.split('\n')[0]?.trim() || '';
+      const date =
+        (typeof res.json?.commit?.committer?.date === 'string' && res.json.commit.committer.date) ||
+        (typeof res.json?.commit?.author?.date === 'string' && res.json.commit.author.date) ||
+        '';
+      const htmlUrl =
+        (typeof res.json?.html_url === 'string' && res.json.html_url) ||
+        `https://github.com/${encodeURIComponent(this.owner)}/${encodeURIComponent(this.repo)}/commit/${sha}`;
+      const rateLimitRemaining =
+        res.headers['x-ratelimit-remaining'] || res.headers['X-RateLimit-Remaining'] || '';
+      const rateLimitLimit =
+        res.headers['x-ratelimit-limit'] || res.headers['X-RateLimit-Limit'] || '';
+      return {
+        sha,
+        shortSha: sha.slice(0, 7),
+        message: firstLine,
+        date,
+        htmlUrl,
+        rateLimitRemaining,
+        rateLimitLimit,
+      };
+    } catch {
+      return null;
+    }
+  }
+
   /**
    * Classify whether a repository path belongs strictly to one of the 3 managed content directories,
    * contains zero traversal segments, and is NOT a hidden/system file (`.gitkeep`, `_template.md`, etc.).

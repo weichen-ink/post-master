@@ -52,7 +52,7 @@ export function includeMediaParagraphs(
     for (const match of paragraph[1].matchAll(/[^\r\n]+/g)) {
       if (length && /^[=-]+\s*$/.test(match[0])) return block;
       if (!match[0].trim() || startsMarkdownBlock(match[0])) break;
-      length = match.index! + match[0].length;
+      length = (match.index ?? 0) + match[0].length;
     }
     if (!length) return block;
     const to = paragraphStart + length;
