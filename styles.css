@@ -1389,8 +1389,14 @@ button.pm-hub-card:not(:disabled):hover .pm-hub-card-icon {
   overflow-y: auto;
 }
 
-.pm-template-conflicts a {
-  word-break: break-all;
+.pm-template-conflicts li,
+.pm-template-files li {
+  overflow-wrap: anywhere;
+}
+
+.pm-template-files ul {
+  padding-inline-start: 20px;
+  margin-block: 4px 12px;
 }
 
 .pm-template-recheck {

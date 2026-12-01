@@ -181,6 +181,7 @@ test('GitHub protocol: slash branch names, sync concurrency mutex, and optimisti
   assert.equal(putPayload.sha, 'sha-original-123');
   const savedCfg = JSON.parse(Buffer.from(putPayload.content, 'base64').toString('utf8'));
   assert.equal(savedCfg.title, 'Updated Title');
+  assert.equal(savedCfg.branding.favicon, '');
   assert.deepEqual(savedCfg.customExtraField, { keepMe: 42 });
 });
 

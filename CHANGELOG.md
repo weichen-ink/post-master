@@ -1,5 +1,16 @@
 # Changelog / 更新记录
 
+## 1.0.9 · 2026-12-02
+
+- **模板更新预览。** 列出新增、替换和删除的文件，并单独标出受影响的自定义文件。确认采用模板版本后，插件创建更新 PR，用户可在 GitHub 上审查并合并。
+- **站点配置。** 模板更新保留站点自己的 `site.config.json`。预览后保存设置或发布内容时，只要待更新文件未变化，插件就会从最新提交创建 PR。待更新文件或上游版本发生变化时，需要重新预览。
+- **回归验证。** 覆盖预览只读、确认后创建 PR、复用待合并 PR、保存站点设置后继续更新，以及拦截特殊文件和变更后的预览。
+
+### English summary
+
+- Preview files changed by a template update and review affected customizations before creating a PR.
+- Preserve site settings and use the latest site commit when the approved template files still match the preview.
+
 ## 1.0.8 · 2026-12-02
 
 - **网站设置。** 支持配置 Emoji、短文字或图片作为 favicon。Logo、favicon 和水印选图时只更新设置草稿。发布时先检查发布目标和配置版本，再读取图片。GitHub 在同一次提交写入配置和新增图片。桌面导出先写入按内容哈希命名的图片，再原子替换配置。

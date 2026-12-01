@@ -1,4 +1,4 @@
-import { GitHubApiClient, type GitTreeChange, type GitTreeFile } from './github-client';
+import { GitHubApiClient, PublishBranchChanged, type GitSnapshot, type GitTreeChange, type GitTreeFile } from './github-client';
 import { computeGitBlobSha1 } from './hash';
 
 export const TEMPLATE_REPOSITORY = 'weichen-ink/post-master-template';
@@ -23,10 +23,36 @@ export type TemplateStatus =
   | { kind: 'current' | 'available'; installed: string; latest: Release; prUrl?: string }
   | { kind: 'failed'; error: string };
 
-export class TemplateConflict extends Error {
+export class TemplatePathBlocked extends Error {
   constructor(readonly paths: string[]) {
-    super('Local changes overlap the template update.');
+    super('Some template paths do not point to regular files.');
   }
+}
+
+export class TemplatePreviewExpired extends Error {
+  constructor() {
+    super('The site branch or template release changed. Preview the update again.');
+  }
+}
+
+type ChangeKind = 'added' | 'modified' | 'removed';
+
+interface TemplateFileChange {
+  change: GitTreeChange;
+  current?: GitTreeFile;
+  path: string;
+  kind: ChangeKind;
+  customized: boolean;
+}
+
+export interface TemplateUpdatePreview {
+  kind: 'preview';
+  targetKey: string;
+  snapshot: GitSnapshot;
+  releaseCommit: string;
+  installed: string;
+  latest: Release;
+  files: TemplateFileChange[];
 }
 
 function version(value: string): string | null {
@@ -69,6 +95,14 @@ function filesByPath(tree: GitTreeFile[]) {
   return new Map(tree.map((entry) => [entry.path, entry]));
 }
 
+function hasBlockedParent(tree: Map<string, GitTreeFile>, path: string): boolean {
+  const parts = path.split('/');
+  return parts.slice(1).some((_, index) => {
+    const parent = tree.get(parts.slice(0, index + 1).join('/'));
+    return parent !== undefined && parent.type !== 'tree';
+  });
+}
+
 function updateBranchPrefix(client: GitHubApiClient, release: Release): string {
   const key = computeGitBlobSha1(JSON.stringify([client.branch, client.prefix, release.tag])).slice(0, 12);
   return `post-master/template-${release.version}-${key}-`;
@@ -76,38 +110,31 @@ function updateBranchPrefix(client: GitHubApiClient, release: Release): string {
 
 const SUMMARY_LIST_LIMIT = 30;
 
-function changeSummary(
-  changes: GitTreeChange[],
-  prefix: string,
-  target: Map<string, GitTreeFile>,
-): string {
-  const groups = { added: [] as string[], modified: [] as string[], removed: [] as string[] };
-  for (const change of changes) {
-    const path = change.path.slice(prefix.length);
-    if (!change.sha) groups.removed.push(path);
-    else if (target.has(change.path)) groups.modified.push(path);
-    else groups.added.push(path);
-  }
+function changeSummary(files: TemplateFileChange[]): string {
+  const groups = { added: 0, modified: 0, removed: 0 };
+  for (const file of files) groups[file.kind]++;
   const lines = [
-    '**Summary:** ' + groups.added.length + ' added, ' + groups.modified.length +
-      ' modified, ' + groups.removed.length + ' removed.\n',
+    `**Summary:** ${groups.added} added, ${groups.modified} modified, ${groups.removed} removed.\n`,
   ];
-  for (const [label, paths] of Object.entries(groups)) {
-    if (!paths.length) continue;
-    lines.push('<details><summary>' + label + ' (' + paths.length + ')</summary>\n');
-    for (const path of paths.sort().slice(0, SUMMARY_LIST_LIMIT)) lines.push('- `' + path + '`');
-    if (paths.length > SUMMARY_LIST_LIMIT) {
-      lines.push('- … and ' + (paths.length - SUMMARY_LIST_LIMIT) + ' more');
-    }
-    lines.push('\n</details>\n');
+  const customized = files.filter((file) => file.customized);
+  if (customized.length) {
+    lines.push(`The update replaces, restores, or removes ${customized.length} customized template files.\n`);
   }
+  lines.push('<details><summary>Files changed</summary>\n');
+  for (const file of files.slice(0, SUMMARY_LIST_LIMIT)) {
+    const ticks = '`'.repeat(1 + Math.max(0, ...(file.path.match(/`+/g) ?? []).map((run) => run.length)));
+    const path = ticks.length === 1 ? file.path : ' ' + file.path + ' ';
+    lines.push(`- ${ticks}${path}${ticks} · ${file.kind}${file.customized ? ' (customized)' : ''}`);
+  }
+  if (files.length > SUMMARY_LIST_LIMIT) lines.push(`- … and ${files.length - SUMMARY_LIST_LIMIT} more`);
+  lines.push('\n</details>\n');
   return lines.join('\n');
 }
 
 export class TemplateUpdater {
   private cache = new Map<string, { status: TemplateStatus; checkedAt: number }>();
   private checks = new Map<string, Promise<TemplateStatus>>();
-  private updates = new Map<string, Promise<string>>();
+  private updates = new Map<string, { preview: TemplateUpdatePreview; promise: Promise<string> }>();
 
   constructor(private readonly source = PUBLIC_CLIENT) {}
 
@@ -136,15 +163,20 @@ export class TemplateUpdater {
     return check;
   }
 
-  update(client: GitHubApiClient, expected: Release): Promise<string> {
+  update(client: GitHubApiClient, preview: TemplateUpdatePreview): Promise<string> {
     const key = this.key(client);
+    if (key !== preview.targetKey) return Promise.reject(new TemplatePreviewExpired());
     const pending = this.updates.get(key);
-    if (pending) return pending;
-    const update = this.openUpdate(client, expected).finally(() => {
+    if (pending) {
+      const samePreview = pending.preview.snapshot.commitSha === preview.snapshot.commitSha &&
+        pending.preview.releaseCommit === preview.releaseCommit;
+      return samePreview ? pending.promise : Promise.reject(new TemplatePreviewExpired());
+    }
+    const update = this.openUpdate(client, preview).finally(() => {
       this.updates.delete(key);
       this.cache.delete(key);
     });
-    this.updates.set(key, update);
+    this.updates.set(key, { preview, promise: update });
     return update;
   }
 
@@ -175,17 +207,15 @@ export class TemplateUpdater {
     return { kind: 'available', installed, latest, prUrl: prUrl ?? undefined };
   }
 
-  private async openUpdate(client: GitHubApiClient, expected: Release): Promise<string> {
+  async preview(client: GitHubApiClient, expected: Release): Promise<TemplateUpdatePreview | { kind: 'pending'; prUrl: string }> {
     const snapshot = await client.getBranchHead();
     const [latest, installed] = await Promise.all([this.latest(), this.installed(client, snapshot.commitSha)]);
     if (!installed || !latest || latest.tag !== expected.tag || !isNewer(latest.version, installed)) {
-      throw new Error('The available update changed. Check for updates again.');
+      throw new TemplatePreviewExpired();
     }
 
-    const branchPrefix = updateBranchPrefix(client, latest);
-    const existing = await client.findOpenTemplateUpdate(branchPrefix);
-    if (existing) return existing;
-    const branch = branchPrefix + snapshot.commitSha.slice(0, 16);
+    const existing = await client.findOpenTemplateUpdate(updateBranchPrefix(client, latest));
+    if (existing) return { kind: 'pending', prUrl: existing };
 
     const tagged = await this.source.getReleaseCommit(latest.tag);
     const baseline = await this.source.getReleaseCommit('v' + installed).catch((error: unknown) => {
@@ -203,8 +233,8 @@ export class TemplateUpdater {
     const before = filesByPath(baselineTree);
     const after = filesByPath(latestTree);
     const target = filesByPath(targetTree);
-    const conflicts: string[] = [];
-    const changes: GitTreeChange[] = [];
+    const blocked: string[] = [];
+    const files: TemplateFileChange[] = [];
     const paths = new Set([...before.keys(), ...after.keys()]);
     for (const path of paths) {
       if (!isTemplateFile(path)) continue;
@@ -216,31 +246,68 @@ export class TemplateUpdater {
       const targetPath = client.prefix + path;
       const current = target.get(targetPath);
       if (sameFile(current, next)) continue;
-      const parts = targetPath.split('/');
-      const blockedParent = parts.slice(1).some((_, index) => {
-        const parent = target.get(parts.slice(0, index + 1).join('/'));
-        return parent && parent.type !== 'tree';
-      });
-      const unmodified = path === VERSION_FILE
-        ? isRegularFile(current)
-        : sameFile(current, previous);
-      if (blockedParent || !isRegularFile(previous) || !isRegularFile(next) || !unmodified) {
-        conflicts.push(path);
+      if (hasBlockedParent(target, targetPath) || !isRegularFile(previous) || !isRegularFile(next) || !isRegularFile(current)) {
+        blocked.push(path);
         continue;
       }
-      changes.push({ path: targetPath, mode: (next ?? previous)!.mode, type: 'blob', sha: next?.sha ?? null });
+      files.push({
+        change: { path: targetPath, mode: (next ?? previous)!.mode, type: 'blob', sha: next?.sha ?? null },
+        current,
+        path,
+        kind: !next ? 'removed' : current ? 'modified' : 'added',
+        customized: path !== VERSION_FILE && !sameFile(current, previous),
+      });
     }
-    if (conflicts.length) throw new TemplateConflict(conflicts);
-    if (changes.length === 0) throw new Error('No template changes to apply.');
+    if (blocked.length) throw new TemplatePathBlocked(blocked.sort());
+    if (files.length === 0) throw new Error('No template changes to apply.');
+    files.sort((a, b) => a.path.localeCompare(b.path));
+    return { kind: 'preview', targetKey: this.key(client), snapshot, releaseCommit: tagged.commitSha, installed, latest, files };
+  }
 
+  private async openUpdate(client: GitHubApiClient, preview: TemplateUpdatePreview): Promise<string> {
+    const { latest, installed, releaseCommit, files } = preview;
+    const branchPrefix = updateBranchPrefix(client, latest);
+    const existing = await client.findOpenTemplateUpdate(branchPrefix);
+    if (existing) return existing;
+
+    const [base, available] = await Promise.all([this.getApprovedBase(client, preview), this.latest()]);
+    if (available?.tag !== latest.tag) {
+      throw new TemplatePreviewExpired();
+    }
+    const tagged = await this.source.getReleaseCommit(latest.tag);
+    if (tagged.commitSha !== releaseCommit) throw new TemplatePreviewExpired();
+
+    const changes = files.map(({ change }) => change);
     const blobs = [...new Set(changes.flatMap(({ sha }) => sha ? [sha] : []))];
     for (const sha of blobs) await client.copyBlobFrom(this.source, sha);
     const title = 'Update Post Master template to v' + latest.version;
     const releaseUrl = TEMPLATE_URL + '/releases/tag/' + encodeURIComponent(latest.tag);
-    return client.createUpdatePullRequest(snapshot, changes, branch, title,
-      'Updates the website template from v' + installed + ' to v' + latest.version +
+    const body = 'Updates the website template from v' + installed + ' to v' + latest.version +
       '. Review the template changes before merging.\n\n' +
-      changeSummary(changes, client.prefix, target) +
-      '\n[Release notes](' + releaseUrl + ')');
+      changeSummary(files) +
+      '\n[Release notes](' + releaseUrl + ')';
+    const create = (snapshot: GitSnapshot) => client.createUpdatePullRequest(
+      snapshot, changes, branchPrefix + snapshot.commitSha.slice(0, 16), title, body,
+    );
+    try {
+      return await create(base);
+    } catch (error) {
+      if (!(error instanceof PublishBranchChanged)) throw error;
+      const current = await this.getApprovedBase(client, preview);
+      return create(current);
+    }
+  }
+
+  private async getApprovedBase(client: GitHubApiClient, preview: TemplateUpdatePreview): Promise<GitSnapshot> {
+    const latest = await client.getBranchHead();
+    if (latest.commitSha !== preview.snapshot.commitSha) {
+      const tree = filesByPath(await client.getFullTree(latest));
+      for (const { change, current } of preview.files) {
+        if (!sameFile(tree.get(change.path), current) || hasBlockedParent(tree, change.path)) {
+          throw new TemplatePreviewExpired();
+        }
+      }
+    }
+    return latest;
   }
 }

@@ -46,6 +46,12 @@ export interface GitSnapshot {
   treeSha: string;
 }
 
+export class PublishBranchChanged extends Error {
+  constructor() {
+    super('The publish branch changed. Check for updates again.');
+  }
+}
+
 export interface RepoVerifyResult {
   ok: boolean;
   canPush: boolean;
@@ -476,7 +482,7 @@ export class GitHubApiClient {
       treeSha = json.sha;
     }
     const { commitSha: current } = await this.getBranchHead();
-    if (current !== snapshot.commitSha) throw new Error('The publish branch changed. Check for updates again.');
+    if (current !== snapshot.commitSha) throw new PublishBranchChanged();
 
     const { json: commit } = await this.request<{ sha: string }>('POST', this.repoEndpoint('/git/commits'), {
       message: title,

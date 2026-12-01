@@ -114,9 +114,12 @@ An update from the smoke test.
   assert.equal(available.installed, '1.0.0');
   assert.equal(available.latest.version, '1.1.0');
   const originalHead = remote.head;
-  const prUrl = await plugin.templateUpdater.update(target, available.latest);
+  const preview = await plugin.templateUpdater.preview(target, available.latest);
+  assert.equal(preview.kind, 'preview');
+  assert.equal(remote.status().pulls.length, 0);
+  const prUrl = await plugin.templateUpdater.update(target, preview);
   assert.match(prUrl, /\/pull\/1$/);
-  assert.equal(await plugin.templateUpdater.update(target, available.latest), prUrl);
+  assert.deepEqual(await plugin.templateUpdater.preview(target, available.latest), { kind: 'pending', prUrl });
   assert.equal(remote.head, originalHead);
   assert.equal(remote.status().pulls.length, 1);
   assert.equal((await plugin.templateUpdater.check(target, true)).prUrl, prUrl);

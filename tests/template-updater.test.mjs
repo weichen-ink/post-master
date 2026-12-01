@@ -7,16 +7,16 @@ import { loadInternalTsModule } from './helpers/mock-obsidian.mjs';
 function setup() {
   const remote = createRemote({ title: 'My site', language: 'zh' }, () => {});
   const requests = [];
-  let conflict = false;
+  let localTemplateFile = {};
   const host = {
     requestUrlImpl: async ({ method, url, body, headers }) => {
       const endpoint = new URL(url);
       requests.push({ method, path: endpoint.pathname });
       try {
         const json = remote.request(method, endpoint, body ? JSON.parse(body) : undefined, headers.Authorization);
-        if (conflict && endpoint.pathname.includes('/repos/post-master-demo/digital-garden/git/trees/')) {
+        if (endpoint.pathname.includes('/repos/post-master-demo/digital-garden/git/trees/')) {
           const file = json.tree.find(({ path }) => path === 'src/styles/components/surfaces.css');
-          if (file) file.sha = 'locally customized';
+          if (file) Object.assign(file, localTemplateFile);
         }
         return { status: 200, json, headers: {} };
       } catch (error) {
@@ -27,7 +27,10 @@ function setup() {
   const { TemplateUpdater, isTemplateFile } = loadInternalTsModule('src/core/template-updater.ts', host);
   const { GitHubApiClient } = loadInternalTsModule('src/core/github-client.ts', host);
   const client = new GitHubApiClient({ owner: repository.owner, repo: repository.name, branch: repository.branch, token });
-  return { remote, requests, updater: new TemplateUpdater(), client, isTemplateFile, customize: () => { conflict = true; } };
+  return {
+    remote, requests, updater: new TemplateUpdater(), client, isTemplateFile,
+    customize: (file = { sha: 'locally customized' }) => { localTemplateFile = file; },
+  };
 }
 
 test('Automatic template checks are cached and read-only; a pending PR is reused across publishing changes', async () => {
@@ -42,7 +45,10 @@ test('Automatic template checks are cached and read-only; a pending PR is reused
   assert.equal(requests.length, count);
 
   const head = remote.head;
-  const url = await updater.update(client, status.latest);
+  const preview = await updater.preview(client, status.latest);
+  assert.equal(preview.kind, 'preview');
+  assert.ok(preview.files.every(({ customized }) => !customized));
+  const url = await updater.update(client, preview);
   assert.equal(remote.head, head);
   assert.match(url, /\/pull\/1$/);
   assert.deepEqual(remote.review(1).files.sort(), ['.post-master-template-version', 'src/styles/components/surfaces.css']);
@@ -52,11 +58,12 @@ test('Automatic template checks are cached and read-only; a pending PR is reused
   await client.writeJsonFile('site.config.json', { title: 'New title' }, 'Website settings');
   assert.notEqual(remote.head, head);
   assert.equal((await updater.check(client, true)).prUrl, url);
-  assert.equal(await updater.update(client, status.latest), url);
+  assert.deepEqual(await updater.preview(client, status.latest), { kind: 'pending', prUrl: url });
+  assert.equal(await updater.update(client, preview), url);
   assert.equal(remote.status().pulls.length, 1);
 });
 
-test('Template updates protect site content and stop before writing when a template file was customized', async () => {
+test('Preview is read-only and confirmation replaces customized files in a PR while preserving site content', async () => {
   const { remote, requests, updater, client, isTemplateFile, customize } = setup();
   for (const path of ['site.config.json', 'src/content/posts/post.md', 'src/assets/cover.png', 'public/CNAME',
     '.github/workflows/deploy.yml', 'src/styles/../site.config.json', 'scripts/.git/config']) {
@@ -65,7 +72,50 @@ test('Template updates protect site content and stop before writing when a templ
   assert.equal(isTemplateFile('src/styles/components/surfaces.css'), true);
   const status = await updater.check(client);
   customize();
-  await assert.rejects(updater.update(client, status.latest), {
+  const preview = await updater.preview(client, status.latest);
+  assert.equal(preview.kind, 'preview');
+  assert.deepEqual(preview.files.filter(({ customized }) => customized).map(({ path, kind }) => ({ path, kind })), [
+    { path: 'src/styles/components/surfaces.css', kind: 'modified' },
+  ]);
+  assert.equal(remote.status().pulls.length, 0);
+  assert.ok(requests.every(({ method }) => method === 'GET'));
+
+  const head = remote.head;
+  const prUrl = await updater.update(client, preview);
+  assert.match(prUrl, /\/pull\/1$/);
+  assert.equal(remote.head, head);
+  const pr = remote.review(1);
+  assert.deepEqual(pr.files.sort(), ['.post-master-template-version', 'src/styles/components/surfaces.css']);
+  assert.match(pr.body, /`src\/styles\/components\/surfaces\.css` · modified \(customized\)/);
+});
+
+test('A site settings save after preview is carried into the template PR', async () => {
+  const { remote, updater, client } = setup();
+  const { latest } = await updater.check(client);
+  const preview = await updater.preview(client, latest);
+  assert.equal(preview.kind, 'preview');
+
+  const config = { title: 'New title', language: 'en', branding: { favicon: '🌱' } };
+  await client.writeJsonFile('site.config.json', config, 'Website settings');
+  const headWithSettings = remote.head;
+
+  assert.match(await updater.update(client, preview), /\/pull\/1$/);
+  assert.equal(remote.head, headWithSettings);
+  assert.deepEqual(JSON.parse(remote.snapshot().get('site.config.json')), config);
+  assert.deepEqual(remote.review(1).files.sort(), ['.post-master-template-version', 'src/styles/components/surfaces.css']);
+});
+
+test('An overlapping edit expires the preview and special files remain ineligible for replacement', async () => {
+  const { remote, requests, updater, client, customize } = setup();
+  const { latest } = await updater.check(client);
+  const preview = await updater.preview(client, latest);
+  assert.equal(preview.kind, 'preview');
+  await client.writeJsonFile('site.config.json', { title: 'New title' }, 'Website settings');
+  customize();
+  requests.length = 0;
+  await assert.rejects(updater.update(client, preview), /Preview the update again/);
+  customize({ mode: '120000' });
+  await assert.rejects(updater.preview(client, latest), {
     paths: ['src/styles/components/surfaces.css'],
   });
   assert.equal(remote.status().pulls.length, 0);
