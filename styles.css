@@ -1409,6 +1409,20 @@ button.pm-hub-card:not(:disabled):hover .pm-hub-card-icon {
   transition: none;
 }
 
+.pm-settings .pm-settings-section > .setting-item.pm-hidden {
+  display: none;
+}
+
+.pm-settings .pm-settings-about-row {
+  padding: 0;
+  background: transparent;
+}
+
+.pm-settings-about-row > .setting-item-control {
+  display: block;
+  width: 100%;
+}
+
 .pm-settings .pm-settings-section > .setting-item + .setting-item,
 .pm-settings .pm-settings-subrows > .setting-item {
   border-top: 1px solid var(--background-modifier-border);

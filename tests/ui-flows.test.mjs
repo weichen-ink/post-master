@@ -84,7 +84,7 @@ test('Compiled main.js loads on Mobile (zero Node fs/path requires), navigates H
   const plugin = new PluginClass(app, {
     id: 'post-master',
     name: 'Post Master',
-    version: '1.0.0',
+    version: '1.1.0',
   });
   plugin._savedData = {
     githubOwner: 'demo',
@@ -117,7 +117,7 @@ test('Compiled main.js loads on Mobile (zero Node fs/path requires), navigates H
 
   const hubCards = hubModal.contentEl.querySelectorAll('button.pm-hub-card');
   assert.equal(hubCards.length, 6);
-  assert.equal(hubModal.modalEl.querySelector('.pm-hub-version')?.textContent, 'v1.0');
+  assert.equal(hubModal.modalEl.querySelector('.pm-hub-version')?.textContent, 'v1.1.0');
   assert.ok(!hubModal.contentEl.textContent.includes('网站设置'));
 
   // Open SiteStatsModal inside HubNavigator (5th card: actSiteStats)
@@ -159,4 +159,48 @@ test('Compiled main.js loads on Mobile (zero Node fs/path requires), navigates H
   assert.ok(settingTab.containerEl.textContent.includes('Website language'));
   settingTab.containerEl.querySelector('button.pm-settings-back').onclick();
   assert.ok(!settingTab.containerEl.textContent.includes('Address for copied links'));
+});
+
+test('Searchable settings render the existing controls and open the website subpage', async () => {
+  const { PluginClass, obsidianModule } = loadCompiledPlugin({ isMobile: true, language: 'en' });
+  obsidianModule.SettingPage = class {
+    containerEl = new obsidianModule.PluginSettingTab().containerEl;
+  };
+
+  const { vault, metadataCache } = createMockVault();
+  const app = {
+    vault,
+    metadataCache,
+    workspace: { on() {}, getActiveFile: () => null },
+  };
+  const plugin = new PluginClass(app, { id: 'post-master', name: 'Post Master', version: '1.1.0' });
+  await plugin.onload();
+  const tab = plugin._settingTabs[0];
+  const groups = tab.getSettingDefinitions();
+  assert.ok(groups.every((group) => group.type === 'group' && group.heading));
+  assert.ok(!groups.some((group) => group.id === 'local'));
+
+  const publishing = groups.find((group) => group.id === 'publishing');
+  const copy = publishing.items.find((item) => item.id === 'setAutoCopyName');
+  const row = new obsidianModule.Setting(tab.containerEl).setName(copy.name).setDesc(copy.desc);
+  copy.render(row);
+  const input = row.controlEl.querySelector('input');
+  assert.equal(input.checked, true);
+  input.checked = false;
+  await input.onchange();
+  assert.equal(plugin._savedData.autoCopyUrlOnPublish, false);
+
+  const website = groups.find((group) => group.id === 'website').items[0];
+  assert.equal(website.name, 'Website settings');
+  const page = website.page();
+  page.display();
+  assert.ok(page.containerEl.textContent.includes('Address for copied links'));
+  page.hide();
+
+  let openedPath;
+  app.setting = {
+    openPagePath(tabId, path) { openedPath = [tabId, ...path]; },
+  };
+  tab.showWebsiteSettings();
+  assert.deepEqual(openedPath, ['post-master', website.id]);
 });

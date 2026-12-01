@@ -176,6 +176,7 @@ declare module 'obsidian' {
       open(): Promise<void> | void;
       close?(): void;
       openTabById(id: string): Promise<void> | void;
+      openPagePath?(tabId: string, pagePath: string[]): unknown;
     };
   }
 
@@ -271,10 +272,42 @@ declare module 'obsidian' {
     onClose(): void;
   }
 
+  export interface SettingDefinition {
+    id?: string;
+    name: string;
+    desc?: string;
+    searchable?: boolean;
+    visible?: () => boolean;
+    render: (setting: Setting) => void;
+  }
+
+  export interface SettingDefinitionPage {
+    type: 'page';
+    id: string;
+    name: string;
+    desc?: string;
+    page: () => SettingPage;
+  }
+
+  export interface SettingDefinitionGroup {
+    type: 'group';
+    id: string;
+    heading?: string;
+    items: (SettingDefinition | SettingDefinitionPage)[];
+  }
+
+  export abstract class SettingPage {
+    containerEl: HTMLElement;
+    abstract display(): void;
+    hide(): void;
+  }
+
   export class PluginSettingTab {
     app: App;
     containerEl: HTMLElement;
     constructor(app: App, plugin: Plugin);
+    update?(): void;
+    refreshDomState?(): void;
     display(): void;
     hide(): void;
   }

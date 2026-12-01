@@ -1,4 +1,4 @@
-import { Notice, setIcon } from 'obsidian';
+import { Notice, setIcon, type Setting } from 'obsidian';
 import type PostMasterPlugin from '../main';
 import {
   TEMPLATE_URL,
@@ -11,7 +11,7 @@ import {
 } from '../core/template-updater';
 import type { GitHubApiClient } from '../core/github-client';
 import { renderDiffScrollList, type DiffListBadge, type DiffListItem } from './diff-list';
-import { settingRow, settingsLink } from './settings-layout';
+import { settingsLink } from './settings-layout';
 import { PostMasterModal, returnOrClose } from './modal';
 import { moduleHeading, type HubNavigator } from './navigation';
 
@@ -88,7 +88,7 @@ class TemplateUpdateModal extends PostMasterModal {
         this.showPreview(preview);
       }
     } catch (error) {
-      this.showError(error, 'templatePreviewFailed', () => this.loadPreview());
+      this.showError(error, 'templatePreviewFailed', () => void this.loadPreview());
     }
   }
 
@@ -112,12 +112,11 @@ class TemplateUpdateModal extends PostMasterModal {
   }
 
   private openExternalUrl(href: string): void {
-    const anchor = this.contentEl.ownerDocument.createElement('a');
-    anchor.href = href;
-    anchor.target = '_blank';
-    anchor.rel = 'noopener noreferrer';
-    anchor.style.display = 'none';
-    this.contentEl.appendChild(anchor);
+    const anchor = this.contentEl.createEl('a', {
+      cls: 'pm-hidden',
+      href,
+      attr: { target: '_blank', rel: 'noopener noreferrer' },
+    });
     anchor.click();
     anchor.remove();
   }
@@ -340,9 +339,8 @@ function bindTemplateUpdate(
   return () => check(true);
 }
 
-export function renderTemplateUpdateSetting(parent: HTMLElement, plugin: PostMasterPlugin): void {
+export function renderTemplateUpdateSetting(setting: Setting, plugin: PostMasterPlugin): void {
   const t = plugin.t.bind(plugin);
-  const setting = settingRow(parent, '🔄', t('templateUpdateTitle'));
   const description = setting.descEl;
   description.setAttribute('role', 'status');
   let refresh: HTMLButtonElement;

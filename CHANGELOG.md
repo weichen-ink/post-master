@@ -1,5 +1,19 @@
 # Changelog / 更新记录
 
+版本号按十进制进位。`1.1.9` 的下一次补丁更新使用 `1.2.0`，`1.9.9` 的下一次补丁更新使用 `2.0.0`。
+
+## 1.1.0 · 2026-12-02
+
+- 修复模板更新预览中的内联样式、元素创建和异步回调问题，保留桌面导出的非法路径检查。
+- Obsidian 1.13.0 及以上版本支持在设置中搜索 Post Master 的主要选项，最低兼容版本为 Obsidian 1.11.4。
+- 补充知识库扫描和剪贴板写入的用途说明。
+
+### English summary
+
+- Fix marketplace source checks for template updates and local export.
+- Make the main plugin settings searchable in Obsidian 1.13.0 and later.
+- Document vault enumeration and clipboard writes.
+
 ## 1.0.9 · 2026-12-02
 
 - **模板更新预览。** 列出新增、替换和删除的文件，并单独标出受影响的自定义文件。确认采用模板版本后，插件创建更新 PR，用户可在 GitHub 上审查并合并。

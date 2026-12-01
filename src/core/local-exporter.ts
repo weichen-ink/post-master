@@ -104,7 +104,7 @@ export class LocalTemplateBackend {
   ): Promise<string> {
     const { fs, path, root } = backend;
     const segments = relPath.split('/');
-    if (/[\\:\x00]/.test(relPath) || segments.some((segment) => !segment || segment === '.' ||
+    if (/[\\:]/.test(relPath) || relPath.includes('\0') || segments.some((segment) => !segment || segment === '.' ||
         segment === '..' || /[. ]$/.test(segment) || segment.toLowerCase() === '.git')) {
       throw new Error('Security guard blocked invalid local path: ' + relPath);
     }

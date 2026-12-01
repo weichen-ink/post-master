@@ -25,6 +25,11 @@
 - **⚙️ Live Website Settings Sync**: Manage your site title, navigation, social links, comments, and footer inside Obsidian. Opening Website Settings checks your remote repo, highlights field-level diffs, and pushes updates cleanly.
 - **📱 Desktop & Mobile Ready**: Syncs over the GitHub REST API (no local Git required), stores tokens in Obsidian’s native SecretStorage keychain, and supports local folder export on desktop for quick testing.
 
+### Vault and Clipboard Access
+
+- Batch sync and site statistics scan Markdown notes locally to identify content marked `share: true`. The plugin also looks up vault file paths when resolving attachment references and site image filenames.
+- The plugin writes public URLs to the system clipboard when you choose to copy a link or enable automatic copying after publication. It uses only the clipboard write API.
+
 ### Content Routing
 
 | Frontmatter `type` | Collection | Best For |

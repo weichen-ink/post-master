@@ -1,14 +1,18 @@
-import { Notice, Platform, PluginSettingTab, setIcon, type App } from 'obsidian';
+import {
+  Notice, Platform, PluginSettingTab, Setting, SettingPage, setIcon,
+  type App, type SettingDefinition, type SettingDefinitionGroup, type SettingDefinitionPage,
+} from 'obsidian';
 import type { TranslationKey } from '../i18n';
 import type PostMasterPlugin from '../main';
 import type { LanguageSetting } from '../types';
 import { BatchSyncModal } from './batch-sync-modal';
 import { PostMasterHubModal } from './hub-modal';
 import { openModalSafely } from './navigation';
-import { settingRow, settingsHeading, settingsLink, settingsSection } from './settings-layout';
+import { prependEmoji, settingsHeading, settingsLink, settingsSection } from './settings-layout';
 import { SiteConfigPage } from './site-config-page';
 import { renderTemplateUpdateSetting } from './template-update-setting';
 
+const WEBSITE_PAGE_ID = 'website';
 const TEMPLATE_NAME = 'post-master-template';
 const AUTHOR_GITHUB = 'https://github.com/weichen-ink';
 const PLUGIN_REPO_URL = 'https://github.com/weichen-ink/post-master';
@@ -22,6 +26,7 @@ export class PostMasterSettingTab extends PluginSettingTab {
   constructor(app: App, plugin: PostMasterPlugin) {
     super(app, plugin);
     this.plugin = plugin;
+    this.containerEl.addClass('pm-settings');
   }
 
   hide(): void {
@@ -30,6 +35,10 @@ export class PostMasterSettingTab extends PluginSettingTab {
   }
 
   showWebsiteSettings(): void {
+    if (this.app.setting?.openPagePath) {
+      this.app.setting.openPagePath(this.plugin.manifest.id, [WEBSITE_PAGE_ID]);
+      return;
+    }
     this.hide();
     const { containerEl, plugin } = this;
     containerEl.empty();
@@ -47,354 +56,386 @@ export class PostMasterSettingTab extends PluginSettingTab {
     };
     settingsHeading(header, plugin.t('siteCfgTitle'), '🌐');
     const content = page.createDiv({ cls: 'pm-settings-site-content' });
-    this.websitePage = new SiteConfigPage(content, plugin);
-    this.websitePage.open();
+    this.openWebsitePage(content);
     back.focus();
   }
 
   display(): void {
+    if (typeof super.update === 'function') {
+      super.display();
+      return;
+    }
+
     this.hide();
-    const { containerEl } = this;
+    const { containerEl, plugin } = this;
     containerEl.empty();
-    containerEl.addClass('pm-settings');
-    const t = this.plugin.t.bind(this.plugin);
+    for (const group of this.getSettingDefinitions()) {
+      if (group.id === 'about') {
+        this.renderAbout(containerEl, true);
+        continue;
+      }
 
-    const section = (title: TranslationKey, emoji: string) =>
-      settingsSection(containerEl, t(title), emoji);
+      const [emoji, ...title] = (group.heading ?? '').split(' ');
+      const section = settingsSection(containerEl, title.join(' '), emoji);
+      const rows = group.items.map((item) => {
+        const setting = new Setting(section).setName(item.name).setDesc(item.desc ?? '');
+        if ('type' in item) this.renderLegacyWebsiteEntry(setting);
+        else item.render(setting);
+        return setting;
+      });
 
-    const row = (parent: HTMLElement, emoji: string, name: TranslationKey, description?: TranslationKey) =>
-      settingRow(parent, emoji, t(name), description ? t(description) : undefined);
+      if (group.id === 'github') {
+        const [summary, ...details] = rows;
+        this.renderLegacyGithubToggle(summary, details);
+      }
+    }
 
-    const website = section('setSecWebsite', '🌐');
-    const siteCfgRow = row(website, '⚙️', 'siteCfgTitle', 'setOpenSiteCfgRowDesc').addButton((btn) => {
-      btn.buttonEl.addClass('pm-settings-site-entry');
-      btn.buttonEl.setAttribute('aria-label', t('siteCfgTitle'));
-      btn.setIcon('chevron-right').onClick((evt) => {
-        evt?.stopPropagation?.();
-        this.showWebsiteSettings();
+    this.refreshLocalSettings();
+  }
+
+  private renderLegacyGithubToggle(summary: Setting, details: Setting[]): void {
+    let expanded = !this.plugin.syncEngine.hasGitHubConfig();
+    summary.settingEl.addClass('pm-settings-collapse-toggle');
+    summary.addButton((button) => {
+      button.buttonEl.addClass('pm-settings-site-entry');
+      button.buttonEl.setAttribute('aria-label', this.plugin.t('setSecGithub'));
+      const refresh = () => {
+        button.setIcon(expanded ? 'chevron-up' : 'chevron-down');
+        summary.settingEl.setAttribute('aria-expanded', String(expanded));
+        for (const detail of details) detail.settingEl.classList.toggle('pm-hidden', !expanded);
+      };
+      const toggle = () => {
+        expanded = !expanded;
+        refresh();
+      };
+      this.bindLegacyNavigation(summary, toggle);
+      button.onClick((event) => {
+        event.stopPropagation();
+        toggle();
+      });
+      refresh();
+    });
+  }
+
+  private bindLegacyNavigation(setting: Setting, open: () => void): void {
+    setting.settingEl.addClass('pm-settings-nav-item');
+    setting.settingEl.setAttribute('role', 'button');
+    setting.settingEl.setAttribute('tabindex', '0');
+    setting.settingEl.onclick = open;
+    setting.settingEl.onkeydown = (event) => {
+      if (event.target !== setting.settingEl || (event.key !== 'Enter' && event.key !== ' ')) return;
+      event.preventDefault();
+      open();
+    };
+  }
+
+  private renderLegacyWebsiteEntry(setting: Setting): void {
+    prependEmoji(setting.nameEl, '⚙️');
+    const open = () => this.showWebsiteSettings();
+    this.bindLegacyNavigation(setting, open);
+    setting.addButton((button) => {
+      button.buttonEl.addClass('pm-settings-site-entry');
+      button.buttonEl.setAttribute('aria-label', this.plugin.t('siteCfgTitle'));
+      button.setIcon('chevron-right').onClick((event) => {
+        event.stopPropagation();
+        open();
       });
     });
-    siteCfgRow.settingEl.addClass('pm-settings-nav-item');
-    siteCfgRow.settingEl.setAttribute('role', 'button');
-    siteCfgRow.settingEl.setAttribute('tabindex', '0');
-    siteCfgRow.settingEl.onclick = () => this.showWebsiteSettings();
-    siteCfgRow.settingEl.onkeydown = (event) => {
-      if (event.key === 'Enter' || event.key === ' ') {
-        event.preventDefault();
-        this.showWebsiteSettings();
-      }
-    };
+  }
 
-    renderTemplateUpdateSetting(website, this.plugin);
-
-    const ghCard = section('setSecGithub', '🛰️');
-    let ghExpanded = !this.plugin.syncEngine.hasGitHubConfig();
-    let ghSummaryDescEl: HTMLElement | null = null;
-    let ghBadgeEl: HTMLElement | null = null;
-    let ghToggleIconBtn: { setIcon: (icon: string) => unknown } | null = null;
-
-    const refreshGithubSummary = () => {
-      const { githubOwner, githubRepo, githubBranch, repoVerified } = this.plugin.settings;
-      const hasConfig = this.plugin.syncEngine.hasGitHubConfig();
-      if (ghSummaryDescEl) {
-        ghSummaryDescEl.setText(
-          hasConfig
-            ? `${githubOwner.trim()}/${githubRepo.trim()} · ${githubBranch.trim() || 'main'}`
-            : t('setGithubUnconfigured')
-        );
-      }
-      if (ghBadgeEl) {
-        ghBadgeEl.className = `pm-settings-gh-badge ${
-          hasConfig ? (repoVerified ? 'is-ok' : 'is-warn') : 'is-muted'
-        }`;
-        ghBadgeEl.setText(
-          hasConfig ? (repoVerified ? t('setGithubConnected') : t('setGithubNotVerified')) : t('setGithubNotVerified')
-        );
-        if (!hasConfig) ghBadgeEl.addClass('pm-hidden');
-        else ghBadgeEl.removeClass('pm-hidden');
-      }
-    };
-
-    const ghToggleRow = row(ghCard, '🛰️', 'setSecGithub');
-    ghSummaryDescEl = ghToggleRow.descEl;
-    ghToggleRow.settingEl.addClass('pm-settings-nav-item', 'pm-settings-collapse-toggle');
-    ghToggleRow.settingEl.setAttribute('role', 'button');
-    ghToggleRow.settingEl.setAttribute('tabindex', '0');
-    ghBadgeEl = ghToggleRow.controlEl.createSpan({ cls: 'pm-settings-gh-badge' });
-    ghToggleRow.addButton((btn) => {
-      ghToggleIconBtn = btn;
-      btn.buttonEl.addClass('pm-settings-site-entry');
-      btn.buttonEl.setAttribute('aria-label', t('setSecGithub'));
-      btn.setIcon(ghExpanded ? 'chevron-up' : 'chevron-down').onClick((evt) => {
-        evt?.stopPropagation?.();
-        toggleGithubBody();
-      });
+  getSettingDefinitions(): SettingDefinitionGroup[] {
+    const { plugin } = this;
+    const t = plugin.t.bind(plugin);
+    const group = (
+      id: string, emoji: string, title: TranslationKey, items: SettingDefinitionGroup['items'],
+    ): SettingDefinitionGroup => ({ type: 'group', id, heading: `${emoji} ${t(title)}`, items });
+    const row = (
+      emoji: string, title: TranslationKey, description: TranslationKey | undefined,
+      render: SettingDefinition['render'],
+    ): SettingDefinition => ({
+      id: title,
+      name: t(title),
+      desc: description ? t(description).replace('{template}', TEMPLATE_NAME) : undefined,
+      render: (setting) => {
+        prependEmoji(setting.nameEl, emoji);
+        render(setting);
+      },
     });
 
-    const ghBody = ghCard.createDiv({
-      cls: ghExpanded ? 'pm-settings-subrows' : 'pm-settings-subrows pm-hidden',
-    });
+    const website: SettingDefinitionPage = {
+      type: 'page',
+      id: WEBSITE_PAGE_ID,
+      name: t('siteCfgTitle'),
+      desc: t('setOpenSiteCfgRowDesc'),
+      page: () => {
+        const tab = this;
+        return new class extends SettingPage {
+          display(): void {
+            this.containerEl.empty();
+            tab.openWebsitePage(this.containerEl.createDiv({ cls: 'pm-settings pm-settings-site-content' }));
+          }
 
-    const toggleGithubBody = () => {
-      ghExpanded = !ghExpanded;
-      if (ghExpanded) ghBody.removeClass('pm-hidden');
-      else ghBody.addClass('pm-hidden');
-      ghToggleIconBtn?.setIcon(ghExpanded ? 'chevron-up' : 'chevron-down');
-      ghToggleRow.settingEl.setAttribute('aria-expanded', String(ghExpanded));
+          hide(): void {
+            tab.hide();
+          }
+        }();
+      },
     };
-    ghToggleRow.settingEl.setAttribute('aria-expanded', String(ghExpanded));
-    ghToggleRow.settingEl.onclick = () => toggleGithubBody();
-    ghToggleRow.settingEl.onkeydown = (event) => {
-      if (event.key === 'Enter' || event.key === ' ') {
-        event.preventDefault();
-        toggleGithubBody();
+
+    const groups = [
+      group('website', '🌐', 'setSecWebsite', [
+        website,
+        row('🔄', 'templateUpdateTitle', undefined, (setting) => renderTemplateUpdateSetting(setting, plugin)),
+      ]),
+      group('github', '🛰️', 'setSecGithub', this.githubSettings(row)),
+    ];
+
+    if (__POST_MASTER_LOCAL_EXPORT__ && !Platform?.isMobile) {
+      groups.push(group('local', '📤', 'setSecLocal', [
+        row('📤', 'setEnableLocalName', 'setEnableLocalDesc', (setting) => {
+          setting.addToggle((toggle) => toggle.setValue(plugin.settings.enableLocalExport).onChange(async (value) => {
+            plugin.settings.enableLocalExport = value;
+            this.refreshLocalSettings();
+            await plugin.saveSettings();
+          }));
+        }),
+        ...[
+          row('📁', 'setLocalPathName', 'setLocalPathDesc', (setting) => {
+            setting.addText((text) => text.setPlaceholder('/path/to/post-master-template')
+              .setValue(plugin.settings.localTemplatePath).onChange(async (value) => {
+                plugin.settings.localTemplatePath = value.trim();
+                await plugin.saveSettings();
+              }));
+          }),
+          row('🔄', 'setLocalSyncNowName', 'setLocalSyncNowDesc', (setting) => {
+            setting.addButton((button) => button.setButtonText(t('setLocalSyncNowBtn')).onClick(() => {
+              if (!plugin.settings.localTemplatePath.trim()) {
+                new Notice(t('hubConnectHint'));
+                return;
+              }
+              this.app.setting?.close?.();
+              void openModalSafely(new BatchSyncModal(this.app, plugin, 'local'));
+            }));
+          }),
+        ].map((item) => ({
+          ...item,
+          visible: () => plugin.settings.enableLocalExport,
+          render: (setting: Setting) => {
+            setting.settingEl.addClass('pm-settings-local-detail');
+            item.render(setting);
+          },
+        })),
+      ]));
+    }
+
+    groups.push(
+      group('publishing', '📮', 'setSecPublishing', [
+        row('📁', 'setExcludedName', 'setExcludedDesc', (setting) => {
+          setting.addText((text) => text.setPlaceholder('Templates, Archive')
+            .setValue(plugin.settings.excludedFolders).onChange(async (value) => {
+              plugin.settings.excludedFolders = value;
+              await plugin.saveSettings();
+            }));
+        }),
+        row('📋', 'setAutoCopyName', 'setAutoCopyDesc', (setting) => {
+          setting.addToggle((toggle) => toggle.setValue(plugin.settings.autoCopyUrlOnPublish).onChange(async (value) => {
+            plugin.settings.autoCopyUrlOnPublish = value;
+            await plugin.saveSettings();
+          }));
+        }),
+        row('🧰', 'setOpenHubRow', 'setOpenHubRowDesc', (setting) => {
+          setting.addButton((button) => button.setButtonText(t('setOpenBtn')).onClick(() => {
+            this.app.setting?.close?.();
+            void openModalSafely(new PostMasterHubModal(this.app, plugin));
+          }));
+        }),
+      ]),
+      group('editor', '📝', 'setSecEditor', [
+        row('🎨', 'setRenderShortcodeName', 'setRenderShortcodeDesc', (setting) => {
+          setting.addToggle((toggle) => toggle.setValue(plugin.settings.enableShortcodeRender).onChange(async (value) => {
+            plugin.settings.enableShortcodeRender = value;
+            await plugin.saveSettings();
+            this.app.workspace.updateOptions?.();
+          }));
+        }),
+        row('🖱️', 'setContextMenuName', 'setContextMenuDesc', (setting) => {
+          setting.addToggle((toggle) => toggle.setValue(plugin.settings.enableEditorContextMenu).onChange(async (value) => {
+            plugin.settings.enableEditorContextMenu = value;
+            await plugin.saveSettings();
+          }));
+        }),
+      ]),
+      group('general', '🎨', 'setSecGeneral', [
+        row('🌍', 'setLangName', 'setLangDesc', (setting) => {
+          setting.addDropdown((dropdown) => dropdown
+            .addOption('auto', t('setLangAuto'))
+            .addOption('zh', '简体中文')
+            .addOption('en', 'English')
+            .setValue(plugin.settings.language || 'auto')
+            .onChange(async (value) => {
+              plugin.settings.language = value as LanguageSetting;
+              await plugin.saveSettings();
+              plugin.onLanguageChanged();
+              if (this.update) this.update();
+              else this.display();
+            }));
+        }),
+        row('📌', 'setRibbonName', 'setRibbonDesc', (setting) => {
+          setting.addToggle((toggle) => toggle.setValue(plugin.settings.enableSidebarRibbon !== false).onChange(async (value) => {
+            plugin.settings.enableSidebarRibbon = value;
+            await plugin.saveSettings();
+            plugin.refreshRibbonButton();
+          }));
+        }),
+      ]),
+      group('about', '🏷️', 'setSecAbout', [{
+        name: '',
+        searchable: false,
+        render: (setting) => {
+          setting.settingEl.addClass('pm-settings-about-row');
+          setting.infoEl.remove();
+          this.renderAbout(setting.controlEl, false);
+        },
+      }]),
+    );
+    return groups;
+  }
+
+  private refreshLocalSettings(): void {
+    if (this.refreshDomState) {
+      this.refreshDomState();
+      return;
+    }
+    for (const row of this.containerEl.querySelectorAll('.pm-settings-local-detail')) {
+      row.classList.toggle('pm-hidden', !this.plugin.settings.enableLocalExport);
+    }
+  }
+
+  private githubSettings(
+    row: (emoji: string, title: TranslationKey, description: TranslationKey | undefined,
+      render: SettingDefinition['render']) => SettingDefinition,
+  ): SettingDefinition[] {
+    const { plugin } = this;
+    const { settings, syncEngine } = plugin;
+    const t = plugin.t.bind(plugin);
+    const refreshSummary = () => {
+      if (!summary) return;
+      const hasConfig = syncEngine.hasGitHubConfig();
+      const { githubOwner, githubRepo, githubBranch, repoVerified } = settings;
+      summary.descEl.setText(hasConfig
+        ? `${githubOwner.trim()}/${githubRepo.trim()} · ${githubBranch.trim() || 'main'}`
+        : t('setGithubUnconfigured'));
+      badge?.setText(t(repoVerified ? 'setGithubConnected' : 'setGithubNotVerified'));
+      if (badge) {
+        badge.className = `pm-settings-gh-badge ${repoVerified ? 'is-ok' : 'is-warn'}${hasConfig ? '' : ' pm-hidden'}`;
       }
     };
-    refreshGithubSummary();
+    let summary: Setting | undefined;
+    let badge: HTMLElement | undefined;
 
-    row(ghBody, '👤', 'setOwnerName', 'setOwnerDesc')
-      .addText((txt) =>
-        txt
-          .setPlaceholder('your-username')
-          .setValue(this.plugin.settings.githubOwner)
-          .onChange(async (val) => {
-            this.plugin.settings.githubOwner = val.trim();
-            this.plugin.settings.repoVerified = false;
-            await this.plugin.saveSettings();
-            refreshGithubSummary();
-          })
-      );
+    const saveConnection = async () => {
+      settings.repoVerified = false;
+      await plugin.saveSettings();
+      refreshSummary();
+    };
 
-    const repo = row(ghBody, '📦', 'setRepoName')
-      .addText((txt) =>
-        txt
-          .setPlaceholder('my-digital-garden')
-          .setValue(this.plugin.settings.githubRepo)
-          .onChange(async (val) => {
-            this.plugin.settings.githubRepo = val.trim();
-            this.plugin.settings.repoVerified = false;
-            await this.plugin.saveSettings();
-            refreshGithubSummary();
-          })
-      );
-
-    const [beforeTemplate, afterTemplate] = t('setRepoDesc').split('{template}');
-    repo.descEl.createSpan({ text: beforeTemplate });
-    settingsLink(repo.descEl, TEMPLATE_NAME, AUTHOR_GITHUB);
-    repo.descEl.createSpan({ text: afterTemplate });
-
-    row(ghBody, '🌿', 'setBranchName', 'setBranchDesc')
-      .addText((txt) =>
-        txt
-          .setPlaceholder('main')
-          .setValue(this.plugin.settings.githubBranch)
-          .onChange(async (val) => {
-            this.plugin.settings.githubBranch = val.trim() || 'main';
-            this.plugin.settings.repoVerified = false;
-            await this.plugin.saveSettings();
-            refreshGithubSummary();
-          })
-      );
-
-    const token = row(ghBody, '🔑', 'setTokenName', 'setTokenDesc')
-      .addText((txt) => {
-        if (txt.inputEl) {
-          txt.inputEl.type = 'password';
-          txt.inputEl.autocomplete = 'off';
+    const items = [
+      {
+        ...row('🛰️', 'setSecGithub', undefined, (setting) => {
+          summary = setting;
+          badge = setting.controlEl.createSpan();
+          refreshSummary();
+        }),
+        searchable: false,
+      },
+      row('👤', 'setOwnerName', 'setOwnerDesc', (setting) => {
+        setting.addText((text) => text.setPlaceholder('your-username').setValue(settings.githubOwner).onChange(async (value) => {
+          settings.githubOwner = value.trim();
+          await saveConnection();
+        }));
+      }),
+      row('📦', 'setRepoName', 'setRepoDesc', (setting) => {
+        const [beforeTemplate, afterTemplate] = t('setRepoDesc').split('{template}');
+        setting.descEl.empty();
+        setting.descEl.createSpan({ text: beforeTemplate });
+        settingsLink(setting.descEl, TEMPLATE_NAME, AUTHOR_GITHUB);
+        setting.descEl.createSpan({ text: afterTemplate });
+        setting.addText((text) => text.setPlaceholder('my-digital-garden').setValue(settings.githubRepo).onChange(async (value) => {
+          settings.githubRepo = value.trim();
+          await saveConnection();
+        }));
+      }),
+      row('🌿', 'setBranchName', 'setBranchDesc', (setting) => {
+        setting.addText((text) => text.setPlaceholder('main').setValue(settings.githubBranch).onChange(async (value) => {
+          settings.githubBranch = value.trim() || 'main';
+          await saveConnection();
+        }));
+      }),
+      row('🔑', 'setTokenName', 'setTokenDesc', (setting) => {
+        setting.descEl.createSpan({ text: ' ' });
+        settingsLink(setting.descEl, t('setTokenLink'), GITHUB_TOKEN_SETTINGS);
+        if (!syncEngine.tokenManager.supportsSecretStorage()) {
+          setting.descEl.createDiv({ cls: 'pm-settings-hint is-warn', text: t('setTokenLegacyWarn') });
         }
-        txt
-          .setPlaceholder('github_pat_...')
-          .setValue(this.plugin.syncEngine.tokenManager.getToken())
-          .onChange(async (val) => {
-            if (!this.plugin.syncEngine.tokenManager.setToken(val)) {
-              txt.setValue(this.plugin.syncEngine.tokenManager.getToken());
+        setting.addText((text) => {
+          text.inputEl.type = 'password';
+          text.inputEl.autocomplete = 'off';
+          text.setPlaceholder('github_pat_...').setValue(syncEngine.tokenManager.getToken()).onChange(async (value) => {
+            if (!syncEngine.tokenManager.setToken(value)) {
+              text.setValue(syncEngine.tokenManager.getToken());
               new Notice(t('tokenSaveFailed'));
               return;
             }
-            this.plugin.settings.repoVerified = false;
-            await this.plugin.saveSettings();
-            refreshGithubSummary();
+            await saveConnection();
           });
-      });
+        });
+      }),
+      row('🔌', 'setTestConnName', 'setTestConnDesc', (setting) => {
+        const feedback = setting.descEl.createDiv({ cls: 'pm-settings-conn-status pm-hidden', attr: { role: 'status' } });
+        setting.addButton((button) => button.setButtonText(t('setTestConnBtn')).setCta().onClick(async () => {
+          button.setDisabled(true);
+          feedback.className = 'pm-settings-conn-status';
+          feedback.setText(t('statusConnecting'));
 
-    token.descEl.createSpan({ text: ' ' });
-    settingsLink(token.descEl, t('setTokenLink'), GITHUB_TOKEN_SETTINGS);
-
-    row(ghBody, '🔌', 'setTestConnName', 'setTestConnDesc')
-      .addButton((btn) =>
-        btn
-          .setButtonText(t('setTestConnBtn'))
-          .setCta()
-          .onClick(async () => {
-            btn.setDisabled(true);
-            statusFeedback.className = 'pm-settings-conn-status';
-            statusFeedback.removeClass('pm-hidden');
-            statusFeedback.setText(t('statusConnecting'));
-
-            try {
-              const res = await this.plugin.syncEngine.verifyGitHubConnection();
-              const repoFull = `${this.plugin.settings.githubOwner}/${this.plugin.settings.githubRepo}`;
-              if (res.ok && res.canPush) {
-                this.plugin.settings.repoVerified = true;
-                await this.plugin.saveSettings();
-                refreshGithubSummary();
-                statusFeedback.addClass('is-ok');
-                const okMsg = t('setTestConnOk', {
-                  repo: repoFull,
-                  branch: this.plugin.settings.githubBranch || 'main',
-                });
-                statusFeedback.setText(okMsg);
-                new Notice(okMsg);
-              } else if (res.ok && !res.canPush) {
-                this.plugin.settings.repoVerified = false;
-                await this.plugin.saveSettings();
-                refreshGithubSummary();
-                statusFeedback.addClass('is-warn');
-                statusFeedback.setText(t('setTestConnReadOnly', { repo: repoFull }));
-              } else {
-                this.plugin.settings.repoVerified = false;
-                await this.plugin.saveSettings();
-                refreshGithubSummary();
-                statusFeedback.addClass('is-err');
-                statusFeedback.setText(t('setTestConnFail', { err: res.error || t('unknownError') }));
-              }
-            } finally {
-              btn.setDisabled(false);
+          try {
+            const result = await syncEngine.verifyGitHubConnection();
+            const repo = `${settings.githubOwner}/${settings.githubRepo}`;
+            settings.repoVerified = Boolean(result.ok && result.canPush);
+            await plugin.saveSettings();
+            refreshSummary();
+            if (settings.repoVerified) {
+              feedback.addClass('is-ok');
+              const message = t('setTestConnOk', { repo, branch: settings.githubBranch || 'main' });
+              feedback.setText(message);
+              new Notice(message);
+            } else if (result.ok) {
+              feedback.addClass('is-warn');
+              feedback.setText(t('setTestConnReadOnly', { repo }));
+            } else {
+              feedback.addClass('is-err');
+              feedback.setText(t('setTestConnFail', { err: result.error || t('unknownError') }));
             }
-          })
-      );
-
-    if (!this.plugin.syncEngine.tokenManager.supportsSecretStorage()) {
-      ghBody.createDiv({
-        cls: 'pm-settings-hint is-warn',
-        text: t('setTokenLegacyWarn'),
-      });
-    }
-
-    const statusFeedback = ghBody.createDiv({ cls: 'pm-settings-conn-status pm-hidden', attr: { role: 'status' } });
-
-    if (__POST_MASTER_LOCAL_EXPORT__ && !Platform?.isMobile) {
-      const localCard = section('setSecLocal', '📤');
-      let localDetailsEl: HTMLElement | null = null;
-      row(localCard, '📤', 'setEnableLocalName', 'setEnableLocalDesc')
-        .addToggle((tg) =>
-          tg.setValue(this.plugin.settings.enableLocalExport).onChange(async (val) => {
-            this.plugin.settings.enableLocalExport = val;
-            await this.plugin.saveSettings();
-            if (localDetailsEl) {
-              if (val) localDetailsEl.removeClass('pm-hidden');
-              else localDetailsEl.addClass('pm-hidden');
-            }
-          })
-        );
-
-      localDetailsEl = localCard.createDiv({
-        cls: this.plugin.settings.enableLocalExport ? 'pm-settings-subrows' : 'pm-settings-subrows pm-hidden',
-      });
-
-      row(localDetailsEl, '📁', 'setLocalPathName', 'setLocalPathDesc')
-        .addText((txt) =>
-          txt
-            .setPlaceholder('/path/to/post-master-template')
-            .setValue(this.plugin.settings.localTemplatePath)
-            .onChange(async (val) => {
-              this.plugin.settings.localTemplatePath = val.trim();
-              await this.plugin.saveSettings();
-            })
-        );
-
-      row(localDetailsEl, '🔄', 'setLocalSyncNowName', 'setLocalSyncNowDesc')
-        .addButton((btn) =>
-          btn.setButtonText(t('setLocalSyncNowBtn')).onClick(() => {
-            if (!this.plugin.settings.localTemplatePath.trim()) {
-              new Notice(t('hubConnectHint'));
-              return;
-            }
-            this.app.setting?.close?.();
-            void openModalSafely(new BatchSyncModal(this.app, this.plugin, 'local'));
-          })
-        );
-    }
-
-    const pubCard = section('setSecPublishing', '📮');
-    row(pubCard, '📁', 'setExcludedName', 'setExcludedDesc')
-      .addText((txt) =>
-        txt
-          .setPlaceholder('Templates, Archive')
-          .setValue(this.plugin.settings.excludedFolders)
-          .onChange(async (val) => {
-            this.plugin.settings.excludedFolders = val;
-            await this.plugin.saveSettings();
-          })
-      );
-
-    row(pubCard, '📋', 'setAutoCopyName', 'setAutoCopyDesc')
-      .addToggle((tg) =>
-        tg.setValue(this.plugin.settings.autoCopyUrlOnPublish).onChange(async (val) => {
-          this.plugin.settings.autoCopyUrlOnPublish = val;
-          await this.plugin.saveSettings();
-        })
-      );
-
-    row(pubCard, '🧰', 'setOpenHubRow', 'setOpenHubRowDesc').addButton((btn) =>
-      btn.setButtonText(t('setOpenBtn')).onClick(() => {
-        this.app.setting?.close?.();
-        void openModalSafely(new PostMasterHubModal(this.app, this.plugin));
-      })
-    );
-
-    const edCard = section('setSecEditor', '📝');
-    row(edCard, '🎨', 'setRenderShortcodeName', 'setRenderShortcodeDesc')
-      .addToggle((tg) =>
-        tg.setValue(this.plugin.settings.enableShortcodeRender).onChange(async (val) => {
-          this.plugin.settings.enableShortcodeRender = val;
-          await this.plugin.saveSettings();
-          this.app.workspace.updateOptions?.();
-        })
-      );
-
-    row(edCard, '🖱️', 'setContextMenuName', 'setContextMenuDesc')
-      .addToggle((tg) =>
-        tg.setValue(this.plugin.settings.enableEditorContextMenu).onChange(async (val) => {
-          this.plugin.settings.enableEditorContextMenu = val;
-          await this.plugin.saveSettings();
-        })
-      );
-
-    const genCard = section('setSecGeneral', '🎨');
-    row(genCard, '🌍', 'setLangName', 'setLangDesc')
-      .addDropdown((drop) =>
-        drop
-          .addOption('auto', t('setLangAuto'))
-          .addOption('zh', '简体中文')
-          .addOption('en', 'English')
-          .setValue(this.plugin.settings.language || 'auto')
-          .onChange(async (val) => {
-            this.plugin.settings.language = val as LanguageSetting;
-            await this.plugin.saveSettings();
-            this.plugin.onLanguageChanged();
-            this.display();
-          })
-      );
-
-    row(genCard, '📌', 'setRibbonName', 'setRibbonDesc')
-      .addToggle((tg) =>
-        tg.setValue(this.plugin.settings.enableSidebarRibbon !== false).onChange(async (val) => {
-          this.plugin.settings.enableSidebarRibbon = val;
-          await this.plugin.saveSettings();
-          this.plugin.refreshRibbonButton();
-        })
-      );
-
-    this.renderAbout(containerEl);
+          } finally {
+            button.setDisabled(false);
+          }
+        }));
+      }),
+    ];
+    return items;
   }
 
-  private renderAbout(containerEl: HTMLElement): void {
+  private openWebsitePage(containerEl: HTMLElement): void {
+    this.hide();
+    this.websitePage = new SiteConfigPage(containerEl, this.plugin);
+    this.websitePage.open();
+  }
+
+  private renderAbout(containerEl: HTMLElement, showHeading: boolean): void {
     const { manifest } = this.plugin;
     const t = this.plugin.t.bind(this.plugin);
-    const displayVer = String(manifest.version || '1.0.0').replace(/^(\d+\.\d+)\.0$/, '$1');
+    const displayVer = manifest.version || '1.0.0';
     const section = containerEl.createDiv({ cls: 'pm-settings-nav-section' });
-    settingsHeading(section, t('setSecAbout'), '🏷️');
+    if (showHeading) settingsHeading(section, t('setSecAbout'), '🏷️');
     const footer = section.createDiv({ cls: 'pm-settings-about-footer' });
     const header = footer.createDiv({ cls: 'pm-settings-about-header' });
     const title = header.createDiv({ cls: 'pm-settings-about-title' });

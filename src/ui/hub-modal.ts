@@ -96,7 +96,7 @@ export class PostMasterHubModal extends PostMasterModal {
     const brandSpan = brandGroup.createSpan({ cls: 'pm-hub-brand-mark', attr: { 'aria-hidden': 'true' } });
     setIcon(brandSpan, 'send');
     brandGroup.createEl('h2', { text: t('hubTitle') });
-    const displayVer = String(this.plugin.manifest.version || '1.0.0').replace(/^(\d+\.\d+)\.0$/, '$1');
+    const displayVer = this.plugin.manifest.version || '1.0.0';
     brandGroup.createSpan({ cls: 'pm-hub-version', text: `v${displayVer}` });
 
     const hasGithub = this.plugin.syncEngine.hasGitHubConfig();
@@ -280,7 +280,7 @@ export class PostMasterHubModal extends PostMasterModal {
       });
       setupBtn.onclick = () => void openSettings();
     }
-    renderHubTemplateUpdate(statusGroup, this.plugin, nav, openSettings);
+    renderHubTemplateUpdate(statusGroup, this.plugin, nav, () => void openSettings());
 
     const activeFile = this.app.workspace.getActiveFile();
     const isMdOpen = Boolean(activeFile && activeFile.extension === 'md');

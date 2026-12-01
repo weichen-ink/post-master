@@ -1,6 +1,6 @@
 import { Setting } from 'obsidian';
 
-function prependEmoji(element: HTMLElement, emoji: string): void {
+export function prependEmoji(element: HTMLElement, emoji: string): void {
   element.prepend(element.createSpan({
     cls: 'pm-settings-emoji',
     text: emoji,
