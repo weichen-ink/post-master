@@ -1,0 +1,280 @@
+import { Notice, setIcon, type App } from 'obsidian';
+import type PostMasterPlugin from '../main';
+import type { BatchSyncPlan, SyncDiffItem, SyncExecutionSummary } from '../types';
+import { createProgressWidget, PostMasterModal, returnOrClose } from './modal';
+import { moduleHeading } from './navigation';
+
+export class BatchSyncModal extends PostMasterModal {
+  plugin: PostMasterPlugin;
+  private preferredMode?: 'github' | 'local';
+  private plan: BatchSyncPlan | null = null;
+  private cleanRemoved = false;
+  private activeScanAbort: (() => void) | null = null;
+  private isClosed = false;
+
+  constructor(app: App, plugin: PostMasterPlugin, preferredMode?: 'github' | 'local') {
+    super(app);
+    this.plugin = plugin;
+    this.preferredMode = preferredMode;
+  }
+
+  async onOpen(): Promise<void> {
+    this.isClosed = false;
+    const { contentEl } = this;
+    contentEl.empty();
+    contentEl.addClass('pm-wizard-modal');
+    const t = this.plugin.t.bind(this.plugin);
+
+    moduleHeading(this, contentEl, {
+      titleKey: 'batchTitle',
+      icon: 'cloud-upload',
+    });
+
+    const progress = createProgressWidget(contentEl, {
+      initialText: t('batchScanning'),
+      cancelLabel: t('batchCancelScan'),
+    });
+    progress.show();
+    this.activeScanAbort = () => progress.abort();
+
+    try {
+      this.plan = await this.plugin.syncEngine.buildBatchSyncPlan({
+        mode: this.preferredMode,
+        signal: progress.signal,
+        onProgress: (cur, tot, label) => {
+          if (this.isClosed) return;
+          progress.update(cur, tot, t('batchScanProgress', { current: cur, total: tot, label }));
+        },
+      });
+      this.activeScanAbort = null;
+      if (this.isClosed) return;
+      progress.hide();
+      this.renderPlanView();
+    } catch (err: unknown) {
+      this.activeScanAbort = null;
+      if (this.isClosed) return;
+      progress.hide();
+      const msg = err instanceof Error ? err.message : String(err);
+      contentEl.createDiv({ cls: 'pm-empty-state', text: `❌ ${msg}` });
+      const btnRow = contentEl.createDiv({ cls: 'pm-btn-row' });
+      btnRow.createEl('button', {
+        text: this.fromHub ? t('backBtn') : t('closeBtn'),
+        attr: { type: 'button' },
+      }).onclick = () => returnOrClose(this);
+    }
+  }
+
+  onClose(): void {
+    this.isClosed = true;
+    this.activeScanAbort?.();
+    this.activeScanAbort = null;
+    this.contentEl.empty();
+  }
+
+  private renderBadge(parent: HTMLElement, item: SyncDiffItem): void {
+    const t = this.plugin.t.bind(this.plugin);
+    if (item.itemKind === 'asset') {
+      parent.createSpan({ cls: 'pm-tag pm-tag-asset', text: t('badgeAsset') });
+      return;
+    }
+    if (item.collection === 'pages') {
+      parent.createSpan({ cls: 'pm-tag pm-tag-page', text: t('badgePage') });
+    } else if (item.collection === 'books') {
+      parent.createSpan({ cls: 'pm-tag pm-tag-book', text: t('badgeBook') });
+    } else {
+      parent.createSpan({ cls: 'pm-tag pm-tag-post', text: t('badgePost') });
+    }
+  }
+
+  private renderPlanView(): void {
+    if (this.isClosed) return;
+    const { contentEl } = this;
+    contentEl.empty();
+    contentEl.addClass('pm-wizard-modal');
+    const t = this.plugin.t.bind(this.plugin);
+    const plan = this.plan!;
+
+    moduleHeading(this, contentEl, {
+      titleKey: 'batchTitle',
+      icon: 'cloud-upload',
+    });
+
+    const summaryEl = contentEl.createDiv({
+      cls: 'pm-toolbar-row',
+      text: t('batchSummaryBar', {
+        posts: plan.scanCounts.posts,
+        pages: plan.scanCounts.pages,
+        books: plan.scanCounts.books,
+        assets: plan.scanCounts.assets,
+        unchanged: plan.unchangedCount,
+      }),
+    });
+    summaryEl.addClass('pm-summary-banner');
+
+    if (plan.warnings.length > 0) {
+      const warnBox = contentEl.createDiv({ cls: 'pm-section-box pm-warn-box' });
+      warnBox.createDiv({
+        cls: 'pm-section-title pm-warn-title',
+        text: t('batchWarnTitle', { count: plan.warnings.length }),
+      });
+      const warnList = warnBox.createDiv({ cls: 'pm-warn-list' });
+      for (const w of plan.warnings.slice(0, 12)) {
+        let text = w.detail;
+        if (w.type === 'duplicate_note') {
+          text = t('batchWarnDupNote', { name: w.name, detail: w.detail });
+        } else if (w.type === 'duplicate_asset') {
+          text = t('batchWarnDupAsset', { name: w.name, detail: w.detail });
+        } else if (w.type === 'missing_asset') {
+          text = t('batchWarnMissingAsset', { name: w.name, note: w.sourceNote || '' });
+        } else if (w.type === 'oversize_file') {
+          text = t('batchWarnOversize', { name: w.name, detail: w.detail });
+        }
+        warnList.createDiv({ cls: 'pm-warn-item', text: `• ${text}` });
+      }
+    }
+
+    const effectiveDeleteCount = this.cleanRemoved ? plan.toDelete.length : 0;
+    const totalActionable = plan.toAdd.length + plan.toUpdate.length + effectiveDeleteCount;
+
+    if (plan.toAdd.length === 0 && plan.toUpdate.length === 0 && plan.toDelete.length === 0) {
+      contentEl.createDiv({ cls: 'pm-empty-state', text: t('batchUpToDate') });
+      const btnRow = contentEl.createDiv({ cls: 'pm-btn-row' });
+      btnRow.createEl('button', {
+        text: this.fromHub ? t('backBtn') : t('closeBtn'),
+        attr: { type: 'button' },
+      }).onclick = () => returnOrClose(this);
+      return;
+    }
+
+    if (plan.toDelete.length > 0) {
+      const cleanBox = contentEl.createDiv({ cls: 'pm-section-box pm-clean-toggle-box' });
+      const label = cleanBox.createEl('label', { cls: 'pm-check-row' });
+      const chk = label.createEl('input', { type: 'checkbox' });
+      chk.checked = this.cleanRemoved;
+      chk.onchange = () => {
+        this.cleanRemoved = chk.checked;
+        this.renderPlanView();
+      };
+      label.createSpan({ text: t('batchCleanToggle', { count: plan.toDelete.length }) });
+    }
+
+    const listBox = contentEl.createDiv({ cls: 'pm-scroll-list' });
+    const renderGroup = (title: string, items: SyncDiffItem[], cls: string) => {
+      if (items.length === 0) return;
+      const header = listBox.createDiv({ cls: `pm-diff-group-header ${cls}`, text: title });
+      header.setAttribute('role', 'heading');
+      for (const item of items) {
+        const row = listBox.createDiv({ cls: 'pm-list-item' });
+        const left = row.createDiv({ cls: 'pm-list-item-left' });
+        this.renderBadge(left, item);
+        left.createSpan({ cls: 'pm-list-item-name', text: item.displayName });
+        if (item.deleteReason) {
+          left.createSpan({
+            text: t(item.deleteReason === 'unpublished-note' ? 'deleteUnpublishedNote' : 'deleteUnreferencedAsset'),
+            cls: 'pm-list-item-name',
+          });
+        }
+        row.createSpan({
+          cls: 'pm-list-item-path',
+          text: item.repoPath,
+          title: item.repoPath,
+        });
+      }
+    };
+
+    renderGroup(t('batchGroupAdd', { count: plan.toAdd.length }), plan.toAdd, 'is-add');
+    renderGroup(t('batchGroupUpdate', { count: plan.toUpdate.length }), plan.toUpdate, 'is-update');
+    renderGroup(t('batchGroupDelete', { count: plan.toDelete.length }), plan.toDelete, 'is-delete');
+
+    const execProgress = createProgressWidget(contentEl, {
+      initialText: '',
+    });
+
+    const btnRow = contentEl.createDiv({ cls: 'pm-btn-row' });
+    const cancelBtn = btnRow.createEl('button', {
+      text: t('cancelBtn'),
+      attr: { type: 'button' },
+    });
+    cancelBtn.onclick = () => returnOrClose(this);
+
+    const runBtn = btnRow.createEl('button', {
+      cls: 'mod-cta',
+      text: t('batchExecuteBtn', { count: totalActionable }),
+      attr: { type: 'button' },
+    });
+    runBtn.disabled = totalActionable === 0;
+
+    runBtn.onclick = async () => {
+      runBtn.disabled = true;
+      cancelBtn.disabled = true;
+      execProgress.show();
+      try {
+        const result = await this.plugin.syncEngine.executeBatchSync(plan, {
+          includeDeletes: this.cleanRemoved,
+          onProgress: (cur, tot, label) => {
+            if (this.isClosed) return;
+            execProgress.update(cur, tot, t('batchExecuting', { current: cur, total: tot, label }));
+          },
+        });
+        if (this.isClosed) return;
+        this.renderCompletionView(result);
+      } catch (err: unknown) {
+        if (this.isClosed) return;
+        execProgress.hide();
+        runBtn.disabled = false;
+        cancelBtn.disabled = false;
+        new Notice(err instanceof Error ? err.message : String(err));
+      }
+    };
+  }
+
+  private renderCompletionView({ added, updated, deleted, commitSha }: SyncExecutionSummary): void {
+    if (this.isClosed) return;
+    const { contentEl } = this;
+    contentEl.empty();
+    contentEl.addClass('pm-wizard-modal');
+    const t = this.plugin.t.bind(this.plugin);
+
+    moduleHeading(this, contentEl, {
+      titleKey: 'batchTitle',
+      icon: 'check-circle-2',
+    });
+
+    const doneBox = contentEl.createDiv({ cls: 'pm-section-box pm-done-box' });
+    doneBox.createEl('h3', { text: t('batchDoneTitle') });
+    doneBox.createEl('p', {
+      text: t('batchDoneSummary', { added, updated, deleted }),
+    });
+
+    if (commitSha) {
+      doneBox.createEl('p', { text: t('pushPendingDeploy', { sha: commitSha.slice(0, 7) }) });
+    }
+    const btnRow = contentEl.createDiv({ cls: 'pm-btn-row' });
+    if (commitSha) {
+      const { githubOwner, githubRepo } = this.plugin.settings;
+      btnRow.createEl('a', {
+        text: t('viewCommit'),
+        href: `https://github.com/${encodeURIComponent(githubOwner.trim())}/${encodeURIComponent(githubRepo.trim())}/commit/${commitSha}`,
+        attr: { target: '_blank', rel: 'noopener noreferrer' },
+      });
+    }
+    const siteUrl = this.plugin.syncEngine.resolveEffectiveSiteUrl();
+    if (siteUrl && /^https?:\/\//i.test(siteUrl) && siteUrl !== 'https://example.com') {
+      const openBtn = btnRow.createEl('button', {
+        attr: { type: 'button' },
+      });
+      setIcon(openBtn.createSpan({ cls: 'pm-btn-icon-left' }), 'external-link');
+      openBtn.createSpan({ text: t('batchOpenSiteBtn') });
+      openBtn.onclick = () => {
+        window.open(siteUrl, '_blank', 'noopener,noreferrer');
+      };
+    }
+
+    const closeBtn = btnRow.createEl('button', {
+      cls: 'mod-cta',
+      text: t('closeBtn'),
+      attr: { type: 'button' },
+    });
+    closeBtn.onclick = () => returnOrClose(this);
+  }
+}

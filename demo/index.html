@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Post Master · 测试台</title>
+  <link rel="stylesheet" href="/demo.css">
+  <link rel="stylesheet" href="/plugin.css">
+  <script type="module" src="/bundle.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="brand"><span class="brand-mark" aria-hidden="true">↗</span><strong>Post Master</strong></div>
+    <div class="header-actions">
+      <label class="sr-only" for="language" data-text="language">语言</label>
+      <select id="language"><option value="zh">简体中文</option><option value="en">English</option><option value="auto" data-text="auto">跟随浏览器</option></select>
+      <button id="settings" data-text="settings" type="button">插件设置</button>
+    </div>
+  </header>
+  <main>
+    <div class="intro">
+      <div>
+        <h1 data-text="heading">插件测试台</h1>
+        <p data-text="intro">编辑示例笔记，在插件面板中发布，然后查看模拟仓库和 Astro 构建结果。</p>
+      </div>
+      <div id="ribbon"></div>
+    </div>
+    <div class="workspace-grid">
+      <section aria-labelledby="vault-title" class="panel">
+        <h2 id="vault-title" data-text="vault">演示知识库</h2>
+        <label for="notes" data-text="note">当前笔记</label>
+        <select id="notes"></select>
+        <label for="editor" data-text="source">Markdown 源码</label>
+        <textarea id="editor" spellcheck="false" rows="12"></textarea>
+        <div class="actions">
+          <button type="button" id="toggle-share"></button>
+          <button type="button" id="reset" data-text="reset">重置演示</button>
+        </div>
+      </section>
+      <section aria-labelledby="remote-title" class="panel remote-panel">
+        <div class="section-top">
+          <div>
+            <h2 id="remote-title" data-text="remote">模拟远程仓库</h2>
+            <code>post-master-demo/digital-garden · main</code>
+          </div>
+          <a id="preview" class="button" target="_blank" rel="noopener" data-text="preview" hidden>打开构建站点 ↗</a>
+        </div>
+        <div class="build-summary" role="status">
+          <strong id="build-status"></strong>
+          <code id="build-sha"></code>
+        </div>
+        <details open><summary data-text="commits">提交记录</summary><ol id="commits"></ol></details>
+        <details open><summary data-text="files">仓库文件</summary><ul id="files"></ul></details>
+        <details><summary data-text="log">构建日志</summary><pre id="build-log"></pre></details>
+      </section>
+    </div>
+  </main>
+  <footer>© <span id="year">2026</span> <a href="https://weichen.ink/" target="_blank" rel="noopener" data-text="copyrightName">微尘（Weichen）</a><span data-text="rights"> · 版权所有</span></footer>
+  <div id="modals"></div>
+  <div id="notices" role="log" aria-live="polite"></div>
+</body>
+</html>

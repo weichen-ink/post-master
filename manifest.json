@@ -1,0 +1,10 @@
+{
+  "id": "post-master",
+  "name": "Post Master",
+  "version": "1.0.0",
+  "minAppVersion": "1.11.4",
+  "description": "Publish notes and their attachments to a digital garden on GitHub.",
+  "author": "Weichen (微尘)",
+  "authorUrl": "https://weichen.ink/",
+  "isDesktopOnly": false
+}

@@ -1,0 +1,885 @@
+import { Notice } from 'obsidian';
+import {
+  diffSiteConfigs,
+  mergeSiteConfigDraft,
+  normalizeSiteConfig,
+  type SiteConfigDiffField,
+} from '../core/site-config';
+import type { TranslationKey } from '../i18n';
+import type PostMasterPlugin from '../main';
+import type { SiteConfigData, SiteConfigDraft } from '../types';
+import { settingRow, settingsSection } from './settings-layout';
+
+const DIFF_FIELD_LABELS: Record<SiteConfigDiffField, TranslationKey> = {
+  title: 'siteCfgSiteTitle',
+  siteUrl: 'siteCfgSiteUrl',
+  language: 'siteCfgLanguage',
+  description: 'siteCfgDescription',
+  author: 'siteCfgAuthor',
+  authorZh: 'siteCfgAuthorZh',
+  'content.heroPost': 'siteCfgHeroPost',
+  'content.homeDefaultView': 'siteCfgHomeView',
+  'navigation.header': 'siteCfgSecNav',
+  social: 'siteCfgSecSocial',
+  entries: 'siteCfgSecEntries',
+  'integrations.comments': 'siteCfgDiffComments',
+  watermark: 'siteCfgDiffWatermark',
+  footer: 'siteCfgSecFooter',
+};
+
+type ToolbarTone = 'neutral' | 'synced' | 'dirty' | 'error';
+
+export class SiteConfigPage {
+  private draft!: SiteConfigDraft;
+  private target: ReturnType<PostMasterPlugin['syncEngine']['getSiteConfigTarget']> = null;
+  private isClosed = false;
+  private busy = false;
+  private syncing = false;
+  private adoptedUnconfigured = false;
+  private hadSavedDraft = false;
+
+  private remoteConfig: SiteConfigData | null = null;
+  private remoteSha: string | null | undefined = undefined;
+  private remoteLoaded = false;
+  private remoteMissing = false;
+  private remoteInvalidRoot = false;
+  private remoteRepaired = false;
+  private customNotice: { tone: ToolbarTone; text: string } | null = null;
+  private draftSaveTimer: ReturnType<typeof setTimeout> | null = null;
+
+  private toolbarEl: HTMLElement | null = null;
+  private statusEl: HTMLElement | null = null;
+  private chipsEl: HTMLElement | null = null;
+  private secondaryBtn: HTMLButtonElement | null = null;
+  private primaryBtn: HTMLButtonElement | null = null;
+  private fieldsEl: HTMLFieldSetElement | null = null;
+
+  constructor(
+    private readonly contentEl: HTMLElement,
+    private readonly plugin: PostMasterPlugin
+  ) {}
+
+  open(): void {
+    this.isClosed = false;
+    this.target = this.plugin.syncEngine.getSiteConfigTarget();
+    const drafts = this.plugin.settings.siteConfigDrafts;
+    const targetDraft = drafts?.[this.target?.key ?? 'unconfigured'];
+    const saved = targetDraft ?? drafts?.unconfigured;
+    this.hadSavedDraft = Boolean(saved);
+    this.adoptedUnconfigured = Boolean(this.target && !targetDraft && saved);
+    const baseline = normalizeSiteConfig(saved?.baseline).config;
+    this.draft = {
+      baseline,
+      config: normalizeSiteConfig(saved?.config, baseline).config,
+      hasBaseline: saved?.hasBaseline === true,
+    };
+
+    this.remoteConfig = null;
+    this.remoteSha = undefined;
+    this.remoteLoaded = false;
+    this.remoteMissing = false;
+    this.remoteInvalidRoot = false;
+    this.remoteRepaired = false;
+    this.customNotice = null;
+    this.syncing = Boolean(this.target);
+
+    this.renderEditor();
+    if (this.target) void this.syncWithRemote(true);
+  }
+
+  dispose(): void {
+    if (this.draftSaveTimer) {
+      clearTimeout(this.draftSaveTimer);
+      this.draftSaveTimer = null;
+      void this.saveDraft();
+    }
+    this.isClosed = true;
+    this.contentEl.empty();
+  }
+
+  private async saveDraft(): Promise<void> {
+    if (this.draftSaveTimer) {
+      clearTimeout(this.draftSaveTimer);
+      this.draftSaveTimer = null;
+    }
+    const key = this.target?.key ?? 'unconfigured';
+    const drafts = {
+      ...this.plugin.settings.siteConfigDrafts,
+      [key]: JSON.parse(JSON.stringify(this.draft)) as SiteConfigDraft,
+    };
+    if (this.adoptedUnconfigured) delete drafts.unconfigured;
+    this.plugin.settings.siteConfigDrafts = drafts;
+    await this.plugin.saveSettings();
+  }
+
+  private onLocalChange(): void {
+    this.customNotice = null;
+    if (this.draftSaveTimer) clearTimeout(this.draftSaveTimer);
+    this.draftSaveTimer = setTimeout(() => {
+      this.draftSaveTimer = null;
+      void this.saveDraft().catch(() => {});
+    }, 400);
+    this.updateToolbar();
+  }
+
+  private getDiffFields(): SiteConfigDiffField[] {
+    if (!this.remoteConfig) return [];
+    return diffSiteConfigs(this.draft.config, this.remoteConfig);
+  }
+
+  private formatDiffLabels(fields: SiteConfigDiffField[]): string {
+    const sep = this.plugin.locale === 'zh' ? '、' : ', ';
+    return fields.map((f) => this.plugin.t(DIFF_FIELD_LABELS[f])).join(sep);
+  }
+
+  private updateToolbar(): void {
+    if (!this.toolbarEl || !this.statusEl || !this.chipsEl) return;
+    const t = this.plugin.t.bind(this.plugin);
+    const diffs = this.getDiffFields();
+
+    let tone: ToolbarTone = 'neutral';
+    let statusText = '';
+    let showChips = false;
+
+    if (this.busy) {
+      tone = 'neutral';
+      statusText = this.customNotice?.text || t('siteCfgSaving');
+    } else if (this.syncing) {
+      tone = 'neutral';
+      statusText = t('siteCfgSyncing');
+    } else if (this.customNotice) {
+      tone = this.customNotice.tone;
+      statusText = this.customNotice.text;
+    } else if (!this.target) {
+      tone = 'neutral';
+      statusText = t('siteCfgNoTarget');
+    } else if (this.remoteInvalidRoot) {
+      tone = 'error';
+      statusText = t('siteCfgDamaged');
+    } else if (this.remoteMissing) {
+      tone = 'dirty';
+      statusText = t('siteCfgMissing');
+    } else if (this.remoteLoaded && this.remoteConfig) {
+      if (diffs.length > 0) {
+        tone = 'dirty';
+        statusText = t('siteCfgDiffSummary', { count: String(diffs.length) });
+        showChips = true;
+      } else {
+        tone = 'synced';
+        statusText = this.remoteRepaired ? t('siteCfgDamaged') : t('siteCfgSynced');
+      }
+    } else {
+      tone = 'neutral';
+      statusText = t('siteCfgLocalDraft');
+    }
+
+    this.toolbarEl.removeClass('is-synced', 'is-dirty', 'is-error');
+    if (tone !== 'neutral') this.toolbarEl.addClass(`is-${tone}`);
+    this.statusEl.textContent = statusText;
+
+    this.chipsEl.empty();
+    if (showChips) {
+      this.chipsEl.style.display = '';
+      for (const field of diffs) {
+        this.chipsEl.createSpan({
+          cls: 'pm-site-cfg-diff-chip',
+          text: t(DIFF_FIELD_LABELS[field]),
+        });
+      }
+    } else {
+      this.chipsEl.style.display = 'none';
+    }
+
+    if (this.fieldsEl) this.fieldsEl.disabled = this.busy;
+
+    if (this.secondaryBtn) {
+      this.secondaryBtn.textContent = diffs.length > 0 ? t('siteCfgRevertRemote') : t('siteCfgReadTarget');
+      this.secondaryBtn.disabled = this.busy || this.syncing;
+    }
+
+    if (this.primaryBtn) {
+      if (this.target) {
+        const upToDate =
+          this.remoteLoaded &&
+          !this.remoteMissing &&
+          !this.remoteInvalidRoot &&
+          !this.remoteRepaired &&
+          diffs.length === 0;
+        this.primaryBtn.disabled = this.busy || this.syncing || upToDate;
+      } else {
+        this.primaryBtn.disabled = this.busy;
+      }
+    }
+  }
+
+  private async syncWithRemote(autoOnOpen = false): Promise<void> {
+    if (!this.target) return;
+    const { mode, key } = this.target;
+    const beforeSnapshot = JSON.stringify(this.draft.config);
+
+    this.syncing = true;
+    this.customNotice = null;
+    this.updateToolbar();
+
+    try {
+      const current = await this.plugin.syncEngine.readSiteConfig(mode, this.draft.baseline);
+      if (this.isClosed || (autoOnOpen && this.busy)) return;
+      if (this.plugin.syncEngine.getSiteConfigTarget()?.key !== key) {
+        this.syncing = false;
+        this.customNotice = { tone: 'error', text: this.plugin.t('siteCfgTargetChanged') };
+        this.updateToolbar();
+        return;
+      }
+
+      this.remoteSha = current.sha;
+      this.remoteMissing = current.sha === null;
+      this.remoteInvalidRoot = current.invalidRoot;
+      this.remoteRepaired = current.repaired;
+      this.remoteLoaded = true;
+
+      if (current.invalidRoot || current.sha === null) {
+        this.remoteConfig = null;
+        this.syncing = false;
+        this.updateToolbar();
+        return;
+      }
+
+      this.remoteConfig = normalizeSiteConfig(current.config).config;
+      const diffs = diffSiteConfigs(this.draft.config, this.remoteConfig);
+
+      if (autoOnOpen) {
+        const userEditedDuringFetch = beforeSnapshot !== JSON.stringify(this.draft.config);
+        const hadLocalEdits =
+          this.hadSavedDraft && diffSiteConfigs(this.draft.config, this.draft.baseline).length > 0;
+
+        if (!userEditedDuringFetch && !hadLocalEdits) {
+          this.draft = {
+            config: normalizeSiteConfig(current.config).config,
+            baseline: normalizeSiteConfig(current.config).config,
+            hasBaseline: true,
+          };
+          this.hadSavedDraft = true;
+          await this.saveDraft();
+          if (this.isClosed) return;
+          this.syncing = false;
+          this.renderEditor();
+          return;
+        }
+
+        this.syncing = false;
+        this.updateToolbar();
+        return;
+      }
+
+      // Manual action: "还原为远程配置" or "重新校对"
+      if (diffs.length > 0) {
+        const fields = this.formatDiffLabels(diffs);
+        const message = this.plugin.t('siteCfgConfirmRevert', {
+          count: String(diffs.length),
+          fields,
+        });
+        if (!this.confirmText(message)) {
+          this.syncing = false;
+          this.updateToolbar();
+          return;
+        }
+      }
+
+      this.draft = {
+        config: normalizeSiteConfig(current.config).config,
+        baseline: normalizeSiteConfig(current.config).config,
+        hasBaseline: true,
+      };
+      this.hadSavedDraft = true;
+      await this.saveDraft();
+      if (this.isClosed) return;
+      this.syncing = false;
+      this.renderEditor();
+    } catch (error) {
+      if (this.isClosed || (autoOnOpen && this.busy)) return;
+      this.syncing = false;
+      const detail = error instanceof Error ? error.message : String(error);
+      this.customNotice = {
+        tone: 'error',
+        text: [this.plugin.t('siteCfgReadError'), detail].filter(Boolean).join(' '),
+      };
+      this.updateToolbar();
+    }
+  }
+
+  private confirm(key: TranslationKey, detail = ''): boolean {
+    const message = [this.plugin.t(key), detail].filter(Boolean).join(' ');
+    return this.confirmText(message);
+  }
+
+  private confirmText(message: string): boolean {
+    return this.contentEl.ownerDocument.defaultView?.confirm(message) === true;
+  }
+
+  private async publish(): Promise<void> {
+    await this.saveDraft();
+    if (!this.target || this.isClosed) return;
+    const { mode, key } = this.target;
+    const engine = this.plugin.syncEngine;
+    if (engine.getSiteConfigTarget()?.key !== key) {
+      this.customNotice = { tone: 'error', text: this.plugin.t('siteCfgTargetChanged') };
+      this.updateToolbar();
+      return;
+    }
+
+    const current = await engine.readSiteConfig(mode, this.draft.baseline);
+    if (this.isClosed) return;
+
+    const remoteUnchangedSinceLoad =
+      this.remoteLoaded &&
+      this.remoteSha !== undefined &&
+      current.sha === this.remoteSha &&
+      !current.invalidRoot &&
+      current.sha !== null;
+
+    const baseForMerge = this.remoteConfig ?? this.draft.baseline;
+    const checkConflicts =
+      !remoteUnchangedSinceLoad &&
+      this.draft.hasBaseline &&
+      !current.invalidRoot &&
+      current.sha !== null;
+
+    const { config, conflicts } = mergeSiteConfigDraft(
+      baseForMerge,
+      this.draft.config,
+      current.config,
+      checkConflicts
+    );
+
+    if (conflicts.length) {
+      this.remoteConfig = normalizeSiteConfig(current.config).config;
+      this.remoteSha = current.sha;
+      this.remoteLoaded = true;
+      this.customNotice = {
+        tone: 'error',
+        text: `${this.plugin.t('siteCfgConflict')} ${conflicts.join(', ')}`,
+      };
+      this.updateToolbar();
+      return;
+    }
+
+    if (current.repaired && !this.confirm('siteCfgRepairConfirm')) {
+      this.remoteRepaired = true;
+      this.updateToolbar();
+      return;
+    }
+
+    await engine.writeSiteConfig(config, mode, current.sha, key);
+    const syncedSnapshot = normalizeSiteConfig(config).config;
+    this.draft = {
+      config: syncedSnapshot,
+      baseline: normalizeSiteConfig(config).config,
+      hasBaseline: true,
+    };
+    this.hadSavedDraft = true;
+    this.remoteConfig = normalizeSiteConfig(config).config;
+    this.remoteSha = undefined;
+    this.remoteLoaded = true;
+    this.remoteMissing = false;
+    this.remoteInvalidRoot = false;
+    this.remoteRepaired = false;
+
+    await this.saveDraft();
+    if (this.isClosed) return;
+    const statusKey: TranslationKey = mode === 'github' ? 'siteCfgSaved' : 'siteCfgSavedLocal';
+    this.customNotice = { tone: 'synced', text: this.plugin.t(statusKey) };
+    this.renderEditor();
+    new Notice(this.plugin.t(statusKey));
+  }
+
+  private renderEditor(): void {
+    const { contentEl } = this;
+    contentEl.empty();
+    const t = this.plugin.t.bind(this.plugin);
+    const cfg = this.draft.config;
+
+    const toolbar = contentEl.createDiv({ cls: 'pm-settings-site-toolbar' });
+    this.toolbarEl = toolbar;
+    const feedback = toolbar.createDiv({ cls: 'pm-settings-site-feedback' });
+    if (this.target) {
+      const targetKey: TranslationKey = this.target.mode === 'github' ? 'siteCfgTarget' : 'siteCfgTargetLocal';
+      feedback.createDiv({
+        cls: 'pm-settings-site-target',
+        text: t(targetKey, { target: this.target.label }),
+      });
+    }
+    this.statusEl = feedback.createDiv({
+      cls: 'pm-site-cfg-status',
+      attr: { role: 'status' },
+    });
+    this.chipsEl = feedback.createDiv({ cls: 'pm-site-cfg-diff-chips' });
+
+    const btnRow = toolbar.createDiv({ cls: 'pm-site-cfg-actions' });
+    const scrollWrap = contentEl.createEl('fieldset', { cls: 'pm-site-cfg-fields' });
+    this.fieldsEl = scrollWrap;
+
+    const section = (key: TranslationKey, emoji: string) => settingsSection(scrollWrap, t(key), emoji);
+    const row = (parent: HTMLElement, emoji: string, name: TranslationKey, description?: TranslationKey) =>
+      settingRow(parent, emoji, t(name), description ? t(description) : undefined);
+
+    const createField = (
+      parent: HTMLElement,
+      emoji: string,
+      key: TranslationKey,
+      value: string,
+      onChange: (value: string) => void,
+      placeholder = '',
+      description?: TranslationKey
+    ) =>
+      row(parent, emoji, key, description).addText((input) => {
+        input.inputEl.setAttribute('aria-label', t(key));
+        input.setValue(value).setPlaceholder(placeholder).onChange(onChange);
+      });
+
+    // 1. General / Basic Info
+    const basicBox = section('siteCfgSecBasic', '🪪');
+    createField(basicBox, '🏷️', 'siteCfgSiteTitle', cfg.title, (v) => {
+      cfg.title = v.trim();
+      this.onLocalChange();
+    });
+    createField(basicBox, '🔗', 'siteCfgSiteUrl', cfg.siteUrl, (v) => {
+      cfg.siteUrl = v.trim();
+      this.onLocalChange();
+    }, 'https://blog.example.com');
+    row(basicBox, '🌍', 'siteCfgLanguage', 'siteCfgLanguageHint').addDropdown((select) =>
+      select
+        .addOption('zh', '简体中文')
+        .addOption('en', 'English')
+        .setValue(cfg.language ?? 'zh')
+        .onChange((value) => {
+          cfg.language = value === 'en' ? 'en' : 'zh';
+          this.onLocalChange();
+        })
+    );
+    createField(basicBox, '📝', 'siteCfgDescription', cfg.description, (v) => {
+      cfg.description = v;
+      this.onLocalChange();
+    });
+    createField(basicBox, '✍️', 'siteCfgAuthor', cfg.author, (v) => {
+      cfg.author = v.trim();
+      this.onLocalChange();
+    });
+    createField(basicBox, '✍️', 'siteCfgAuthorZh', cfg.authorZh ?? '', (v) => {
+      cfg.authorZh = v.trim();
+      this.onLocalChange();
+    });
+
+    // 2. Local Link Preview Override (Obsidian-only setting)
+    const links = section('siteCfgSecLinks', '🔗');
+    createField(
+      links,
+      '📋',
+      'setSiteUrlName',
+      this.plugin.settings.siteUrlOverride,
+      async (value) => {
+        this.plugin.settings.siteUrlOverride = value.trim();
+        try {
+          await this.plugin.saveSettings();
+        } catch {
+          new Notice(t('siteCfgSaveError'));
+        }
+      },
+      'https://blog.example.com',
+      'setSiteUrlDesc'
+    );
+
+    // 3. Home Page
+    const home = section('siteCfgSecHome', '🏠');
+    createField(
+      home,
+      '📄',
+      'siteCfgHeroPost',
+      cfg.content.heroPost,
+      (v) => {
+        cfg.content.heroPost = v.trim();
+        this.onLocalChange();
+      },
+      '首页.md'
+    );
+    row(home, '📑', 'siteCfgHomeView').addDropdown((select) =>
+      select
+        .addOption('latest', t('siteCfgViewLatest'))
+        .addOption('recommended', t('siteCfgViewRecommended'))
+        .addOption('hot', t('siteCfgViewHot'))
+        .setValue(cfg.content.homeDefaultView)
+        .onChange((value) => {
+          cfg.content.homeDefaultView = value as SiteConfigData['content']['homeDefaultView'];
+          this.onLocalChange();
+        })
+    );
+
+    // 4. Header Navigation
+    const navBox = section('siteCfgSecNav', '🧭');
+    const navHeader = navBox.createDiv({ cls: 'pm-settings-list-actions' });
+    const navListEl = navBox.createDiv({ cls: 'pm-dynamic-list pm-settings-dynamic-list' });
+
+    const renderNavRows = () => {
+      navListEl.empty();
+      cfg.navigation.header.forEach((item, idx) => {
+        const itemRow = navListEl.createDiv({ cls: 'pm-inline-grid-row' });
+        const labelInput = itemRow.createEl('input', {
+          type: 'text',
+          cls: 'pm-form-input',
+          value: item.label,
+          placeholder: t('siteCfgNavLabelPlaceholder'),
+          attr: { 'aria-label': t('siteCfgNavLabelPlaceholder') },
+        });
+        labelInput.oninput = () => {
+          item.label = labelInput.value;
+          this.onLocalChange();
+        };
+
+        const hrefInput = itemRow.createEl('input', {
+          type: 'text',
+          cls: 'pm-form-input',
+          value: item.href,
+          placeholder: t('siteCfgNavHrefPlaceholder'),
+          attr: { 'aria-label': t('siteCfgNavHrefPlaceholder') },
+        });
+        hrefInput.oninput = () => {
+          item.href = hrefInput.value;
+          this.onLocalChange();
+        };
+
+        const delBtn = itemRow.createEl('button', {
+          cls: 'pm-mini-btn',
+          text: t('siteCfgRemoveItem'),
+          attr: { type: 'button' },
+        });
+        delBtn.onclick = () => {
+          cfg.navigation.header.splice(idx, 1);
+          renderNavRows();
+          this.onLocalChange();
+        };
+      });
+    };
+    renderNavRows();
+
+    const addNavBtn = navHeader.createEl('button', {
+      cls: 'pm-mini-btn',
+      text: t('siteCfgNavAdd'),
+      attr: { type: 'button' },
+    });
+    addNavBtn.onclick = () => {
+      cfg.navigation.header.push({ label: '', href: '/' });
+      renderNavRows();
+      this.onLocalChange();
+    };
+
+    // 5. Social Links
+    const socialBox = section('siteCfgSecSocial', '🔗');
+    const socialHeader = socialBox.createDiv({ cls: 'pm-settings-list-actions' });
+    const socialListEl = socialBox.createDiv({ cls: 'pm-dynamic-list pm-settings-dynamic-list' });
+
+    const renderSocialRows = () => {
+      socialListEl.empty();
+      cfg.social.forEach((s, idx) => {
+        const itemRow = socialListEl.createDiv({ cls: 'pm-inline-grid-row is-three' });
+        const idInput = itemRow.createEl('input', {
+          type: 'text',
+          cls: 'pm-form-input',
+          value: s.id,
+          placeholder: t('siteCfgSocialIdPlaceholder'),
+          attr: { 'aria-label': t('siteCfgSocialIdPlaceholder') },
+        });
+        idInput.oninput = () => {
+          s.id = idInput.value.trim();
+          this.onLocalChange();
+        };
+
+        const nameInput = itemRow.createEl('input', {
+          type: 'text',
+          cls: 'pm-form-input',
+          value: s.name,
+          placeholder: t('siteCfgSocialNamePlaceholder'),
+          attr: { 'aria-label': t('siteCfgSocialNamePlaceholder') },
+        });
+        nameInput.oninput = () => {
+          s.name = nameInput.value;
+          this.onLocalChange();
+        };
+
+        const hrefInput = itemRow.createEl('input', {
+          type: 'text',
+          cls: 'pm-form-input',
+          value: s.href,
+          placeholder: t('siteCfgSocialHrefPlaceholder'),
+          attr: { 'aria-label': t('siteCfgSocialHrefPlaceholder') },
+        });
+        hrefInput.oninput = () => {
+          s.href = hrefInput.value.trim();
+          this.onLocalChange();
+        };
+
+        const delBtn = itemRow.createEl('button', {
+          cls: 'pm-mini-btn',
+          text: t('siteCfgRemoveItem'),
+          attr: { type: 'button' },
+        });
+        delBtn.onclick = () => {
+          cfg.social.splice(idx, 1);
+          renderSocialRows();
+          this.onLocalChange();
+        };
+      });
+    };
+    renderSocialRows();
+
+    socialHeader
+      .createEl('button', {
+        cls: 'pm-mini-btn',
+        text: t('siteCfgSocialAdd'),
+        attr: { type: 'button' },
+      })
+      .onclick = () => {
+        cfg.social.push({ id: 'github', name: 'GitHub', href: 'https://' });
+        renderSocialRows();
+        this.onLocalChange();
+      };
+
+    // 6. Featured Entries
+    const entryBox = section('siteCfgSecEntries', '✨');
+    const entryHeader = entryBox.createDiv({ cls: 'pm-settings-list-actions' });
+    const entryListEl = entryBox.createDiv({ cls: 'pm-dynamic-list pm-settings-dynamic-list' });
+
+    const renderEntryRows = () => {
+      entryListEl.empty();
+      cfg.entries.forEach((en, idx) => {
+        const cardWrap = entryListEl.createDiv({ cls: 'pm-subcard-row' });
+        const top = cardWrap.createDiv({ cls: 'pm-inline-grid-row' });
+        const tagInput = top.createEl('input', {
+          type: 'text',
+          cls: 'pm-form-input',
+          value: en.label,
+          placeholder: t('siteCfgEntryTagPlaceholder'),
+          attr: { 'aria-label': t('siteCfgEntryTagPlaceholder') },
+        });
+        tagInput.oninput = () => {
+          en.label = tagInput.value;
+          this.onLocalChange();
+        };
+
+        const titleInput = top.createEl('input', {
+          type: 'text',
+          cls: 'pm-form-input',
+          value: en.title,
+          placeholder: t('siteCfgEntryTitlePlaceholder'),
+          attr: { 'aria-label': t('siteCfgEntryTitlePlaceholder') },
+        });
+        titleInput.oninput = () => {
+          en.title = titleInput.value;
+          this.onLocalChange();
+        };
+
+        const delBtn = top.createEl('button', {
+          cls: 'pm-mini-btn',
+          text: t('siteCfgRemoveItem'),
+          attr: { type: 'button' },
+        });
+        delBtn.onclick = () => {
+          cfg.entries.splice(idx, 1);
+          renderEntryRows();
+          this.onLocalChange();
+        };
+
+        const bottom = cardWrap.createDiv({ cls: 'pm-inline-grid-row' });
+        const descInput = bottom.createEl('input', {
+          type: 'text',
+          cls: 'pm-form-input',
+          value: en.description,
+          placeholder: t('siteCfgEntryDescPlaceholder'),
+          attr: { 'aria-label': t('siteCfgEntryDescPlaceholder') },
+        });
+        descInput.oninput = () => {
+          en.description = descInput.value;
+          this.onLocalChange();
+        };
+
+        const hrefInput = bottom.createEl('input', {
+          type: 'text',
+          cls: 'pm-form-input',
+          value: en.href,
+          placeholder: t('siteCfgEntryHrefPlaceholder'),
+          attr: { 'aria-label': t('siteCfgEntryHrefPlaceholder') },
+        });
+        hrefInput.oninput = () => {
+          en.href = hrefInput.value.trim();
+          this.onLocalChange();
+        };
+      });
+    };
+    renderEntryRows();
+
+    entryHeader
+      .createEl('button', {
+        cls: 'pm-mini-btn',
+        text: t('siteCfgEntryAdd'),
+        attr: { type: 'button' },
+      })
+      .onclick = () => {
+        cfg.entries.push({ label: 'GUIDE', title: '', description: '', href: '/' });
+        renderEntryRows();
+        this.onLocalChange();
+      };
+
+    // 7. Comments & Watermark
+    const integrations = section('siteCfgSecIntegrations', '💬');
+    const comments = cfg.integrations.comments;
+    row(integrations, '💬', 'siteCfgArtalkEnable').addToggle((toggle) =>
+      toggle.setValue(comments.enabled).onChange((value) => {
+        comments.enabled = value;
+        this.onLocalChange();
+      })
+    );
+    createField(
+      integrations,
+      '🔗',
+      'siteCfgArtalkServer',
+      comments.server,
+      (v) => {
+        comments.server = v.trim();
+        this.onLocalChange();
+      },
+      'https://artalk.example.com'
+    );
+    createField(integrations, '🏷️', 'siteCfgArtalkSite', comments.site, (v) => {
+      comments.site = v.trim();
+      this.onLocalChange();
+    });
+
+    const watermark = (cfg.watermark ??= { enabled: false, text: '', minWidth: 1000 });
+    row(integrations, '🖼️', 'siteCfgWatermarkEnable').addToggle((toggle) =>
+      toggle.setValue(watermark.enabled).onChange((value) => {
+        watermark.enabled = value;
+        this.onLocalChange();
+      })
+    );
+    createField(
+      integrations,
+      '✏️',
+      'siteCfgWatermarkText',
+      watermark.text,
+      (v) => {
+        watermark.text = v.trim();
+        this.onLocalChange();
+      },
+      '',
+      'siteCfgWatermarkTextDesc'
+    );
+
+    // 8. Footer & Copyright
+    const footer = section('siteCfgSecFooter', '🏷️');
+    createField(
+      footer,
+      '📅',
+      'siteCfgStartYear',
+      String(cfg.footer.startYear || new Date().getFullYear()),
+      (value) => {
+        cfg.footer.startYear = parseInt(value, 10) || new Date().getFullYear();
+        this.onLocalChange();
+      }
+    );
+    createField(
+      footer,
+      '✍️',
+      'siteCfgCopyright',
+      cfg.footer.copyrightHolder ?? '',
+      (value) => {
+        cfg.footer.copyrightHolder = value.trim();
+        this.onLocalChange();
+      },
+      '',
+      'siteCfgCopyrightPlaceholder'
+    );
+    createField(
+      footer,
+      '✍️',
+      'siteCfgCopyrightZh',
+      cfg.footer.copyrightHolderZh ?? '',
+      (value) => {
+        cfg.footer.copyrightHolderZh = value.trim();
+        this.onLocalChange();
+      },
+      '',
+      'siteCfgCopyrightPlaceholder'
+    );
+    createField(footer, '📋', 'siteCfgIcp', cfg.footer.icpBeian, (v) => {
+      cfg.footer.icpBeian = v.trim();
+      this.onLocalChange();
+    });
+    createField(footer, '📋', 'siteCfgPolice', cfg.footer.policeBeian, (v) => {
+      cfg.footer.policeBeian = v.trim();
+      this.onLocalChange();
+    });
+
+    const htmlRow = row(footer, '🧩', 'siteCfgCustomHtml');
+    const htmlArea = htmlRow.controlEl.createEl('textarea', {
+      cls: 'pm-settings-html',
+      attr: { 'aria-label': t('siteCfgCustomHtml') },
+    });
+    htmlArea.value = cfg.footer.customHtml || '';
+    htmlArea.oninput = () => {
+      cfg.footer.customHtml = htmlArea.value;
+      this.onLocalChange();
+    };
+
+    // Toolbar Action Buttons
+    const run = async (action: () => Promise<void>, pending: TranslationKey) => {
+      if (this.busy) return;
+      this.busy = true;
+      this.customNotice = { tone: 'neutral', text: t(pending) };
+      this.updateToolbar();
+      try {
+        await action();
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : String(error);
+        this.customNotice = {
+          tone: 'error',
+          text: [t('siteCfgSaveError'), detail].filter(Boolean).join(' '),
+        };
+      } finally {
+        this.busy = false;
+        this.updateToolbar();
+      }
+    };
+
+    this.secondaryBtn = null;
+    this.primaryBtn = null;
+
+    if (this.target) {
+      const secBtn = btnRow.createEl('button', {
+        type: 'button',
+        text: t('siteCfgReadTarget'),
+      });
+      secBtn.onclick = () => void this.syncWithRemote(false);
+      this.secondaryBtn = secBtn;
+
+      const priBtn = btnRow.createEl('button', {
+        type: 'button',
+        cls: 'mod-cta',
+        text: t(this.target.mode === 'github' ? 'siteCfgPublish' : 'siteCfgWriteLocal'),
+      });
+      priBtn.onclick = () => void run(() => this.publish(), 'siteCfgSaving');
+      this.primaryBtn = priBtn;
+    } else {
+      const draftBtn = btnRow.createEl('button', {
+        type: 'button',
+        cls: 'mod-cta',
+        text: t('siteCfgSaveDraft'),
+      });
+      draftBtn.onclick = () =>
+        void run(async () => {
+          await this.saveDraft();
+          this.customNotice = { tone: 'synced', text: t('siteCfgDraftSaved') };
+        }, 'siteCfgSavingDraft');
+      this.primaryBtn = draftBtn;
+    }
+
+    this.updateToolbar();
+  }
+}

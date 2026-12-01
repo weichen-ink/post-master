@@ -1,0 +1,7 @@
+node_modules/
+release/
+main.js
+data.json
+.DS_Store
+Thumbs.db
+.demo-vault/
