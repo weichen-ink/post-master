@@ -135,7 +135,7 @@ export function parseDocumentDirectives(
   if (!docText) return blocks;
 
   const lines = docText.split('\n');
-  const lineOffsets: number[] = new Array(lines.length);
+  const lineOffsets = new Array<number>(lines.length);
   let runningOffset = 0;
   for (let i = 0; i < lines.length; i++) {
     lineOffsets[i] = runningOffset;

@@ -156,6 +156,25 @@ function attachSafeDirectiveLink(
   };
 }
 
+function collectAnchors(root: HTMLElement): HTMLAnchorElement[] {
+  const result: HTMLAnchorElement[] = [];
+  const stack: Element[] = Array.from(root.children || []);
+  while (stack.length > 0) {
+    const el = stack.pop();
+    if (!el) continue;
+    if (el.tagName?.toUpperCase() === 'A') {
+      result.push(el as HTMLAnchorElement);
+    }
+    const kids = el.children;
+    if (kids && kids.length > 0) {
+      for (let i = kids.length - 1; i >= 0; i--) {
+        stack.push(kids[i]);
+      }
+    }
+  }
+  return result;
+}
+
 async function renderMarkdownInto(
   markdown: string,
   targetEl: HTMLElement,
@@ -166,23 +185,21 @@ async function renderMarkdownInto(
   if (typeof MarkdownRenderer?.render === 'function') {
     await MarkdownRenderer.render(ctx.app, trimmed, targetEl, ctx.sourcePath, ctx.component);
     // Ensure internal WikiLinks inside custom containers open properly in Live Preview & Reading View
-    if (typeof targetEl.getElementsByTagName === 'function') {
-      const links = Array.from(targetEl.getElementsByTagName('a'));
-      for (const node of links) {
-        if (!node.classList.contains('internal-link')) continue;
-        node.onclick = (e: MouseEvent) => {
-          e.preventDefault();
-          e.stopPropagation();
-          const linktext = node.getAttribute?.('data-href') || node.getAttribute?.('href') || '';
-          if (linktext && typeof ctx.app.workspace?.openLinkText === 'function') {
-            void ctx.app.workspace.openLinkText(
-              linktext,
-              ctx.sourcePath,
-              Boolean(e.ctrlKey || e.metaKey)
-            );
-          }
-        };
-      }
+    const links = collectAnchors(targetEl);
+    for (const node of links) {
+      if (!node.classList.contains('internal-link')) continue;
+      node.onclick = (e: MouseEvent) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const linktext = node.getAttribute?.('data-href') || node.getAttribute?.('href') || '';
+        if (linktext && typeof ctx.app.workspace?.openLinkText === 'function') {
+          void ctx.app.workspace.openLinkText(
+            linktext,
+            ctx.sourcePath,
+            Boolean(e.ctrlKey || e.metaKey)
+          );
+        }
+      };
     }
   } else {
     targetEl.createEl('p', { text: trimmed });

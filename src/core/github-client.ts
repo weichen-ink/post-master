@@ -642,12 +642,12 @@ export class GitHubApiClient {
     let completedOps = 0;
 
     // 1. Upload blobs with bounded concurrency
-    const uploadedTreeEntries: Array<{
+    const uploadedTreeEntries = new Array<{
       path: string;
       mode: '100644';
       type: 'blob';
       sha: string | null;
-    }> = new Array(uploads.length);
+    }>(uploads.length);
 
     let cursor = 0;
     const workerCount = Math.min(UPLOAD_CONCURRENCY, Math.max(1, uploads.length));

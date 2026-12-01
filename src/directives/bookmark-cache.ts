@@ -11,11 +11,11 @@ const failedRequests = new Map<string, number>();
 
 function decodeHtmlEntities(input: string): string {
   return input
-    .replace(/&#x([0-9a-fA-F]+);/g, (_, hex) => {
+    .replace(/&#x([0-9a-fA-F]+);/g, (_: string, hex: string) => {
       const cp = parseInt(hex, 16);
       return Number.isFinite(cp) && cp > 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : '';
     })
-    .replace(/&#(\d+);/g, (_, dec) => {
+    .replace(/&#(\d+);/g, (_: string, dec: string) => {
       const cp = parseInt(dec, 10);
       return Number.isFinite(cp) && cp > 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : '';
     })

@@ -81,6 +81,11 @@ export class TemplateUpdater {
 
   constructor(private readonly source = PUBLIC_CLIENT) {}
 
+  getCachedStatus(client: GitHubApiClient | null): TemplateStatus | null {
+    if (!client) return null;
+    return this.cache.get(this.key(client))?.status ?? null;
+  }
+
   check(client: GitHubApiClient | null, force = false): Promise<TemplateStatus> {
     if (!client) return Promise.resolve({ kind: 'unconfigured' });
     const key = this.key(client);

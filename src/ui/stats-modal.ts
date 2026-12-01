@@ -188,8 +188,8 @@ export class SiteStatsModal extends PostMasterModal {
 
   private openSettings(openSiteConfig = false): void {
     const run = () => {
-      if (openSiteConfig) this.plugin.openSiteConfigSettings();
-      else this.plugin.openPluginSettings();
+      if (openSiteConfig) void this.plugin.openSiteConfigSettings();
+      else void this.plugin.openPluginSettings();
     };
     if (this.fromHub && this.hostNavigator) {
       void this.hostNavigator.leave(run);
@@ -250,13 +250,19 @@ export class SiteStatsModal extends PostMasterModal {
     }
 
     const tplVal = addMeta(t('statsTemplateLabel'));
-    const tplState = this.plugin.templateUpdater.state;
-    if (tplState.status === 'current' && tplState.installed) {
+    const tplClient = this.plugin.syncEngine.hasGitHubConfig()
+      ? this.plugin.syncEngine.createGitHubClient()
+      : null;
+    const tplState = this.plugin.templateUpdater.getCachedStatus(tplClient);
+    if (tplState?.kind === 'current') {
       tplVal.setText(t('statsTemplateUpToDate', { ver: tplState.installed }));
-    } else if (tplState.status === 'available' && tplState.installed && tplState.latest) {
-      tplVal.setText(t('statsTemplateUpdateAvail', { installed: tplState.installed, latest: tplState.latest }));
-    } else if (tplState.installed) {
-      tplVal.setText(`v${tplState.installed}`);
+    } else if (tplState?.kind === 'available') {
+      tplVal.setText(
+        t('statsTemplateUpdateAvail', {
+          installed: tplState.installed,
+          latest: tplState.latest.version,
+        })
+      );
     } else {
       tplVal.setText(t('statsTemplateUnknown'));
     }

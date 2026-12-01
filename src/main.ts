@@ -169,6 +169,19 @@ export default class PostMasterPlugin extends Plugin {
     this.ribbonEl = btn;
   }
 
+  async openPluginSettings(): Promise<void> {
+    if (!this.app.setting) return;
+    await this.app.setting.open();
+    await this.app.setting.openTabById(this.manifest.id);
+  }
+
+  async openSiteConfigSettings(): Promise<void> {
+    if (!this.app.setting) return;
+    await this.app.setting.open();
+    await this.app.setting.openTabById(this.manifest.id);
+    this.settingsTab.showWebsiteSettings();
+  }
+
   private registerCommands(): void {
     this.addCommand({
       id: 'open-hub',

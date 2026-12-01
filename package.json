@@ -1,6 +1,6 @@
 {
   "name": "post-master",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "description": "Obsidian digital garden & blog publisher with atomic GitHub sync, shortcode live preview, site stats, and visual site configuration.",
   "main": "main.js",
   "scripts": {

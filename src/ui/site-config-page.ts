@@ -1,4 +1,4 @@
-import { Notice } from 'obsidian';
+import { Notice, TFile } from 'obsidian';
 import {
   diffSiteConfigs,
   mergeSiteConfigDraft,
@@ -302,6 +302,44 @@ export class SiteConfigPage {
     return this.contentEl.ownerDocument.defaultView?.confirm(message) === true;
   }
 
+  private async resolveLocalAssetValue(
+    rawValue: string,
+    kind: 'logo' | 'watermark-light' | 'watermark-dark',
+    mode: 'github' | 'local'
+  ): Promise<string> {
+    const trimmed = (rawValue || '').trim();
+    if (
+      !trimmed ||
+      /^https?:\/\//i.test(trimmed) ||
+      /^\/?src\/assets\//i.test(trimmed) ||
+      /^\/images\//i.test(trimmed)
+    ) {
+      return trimmed;
+    }
+    const clean = trimmed
+      .replace(/^!?\[\[/, '')
+      .replace(/\]\]$/, '')
+      .split('|')[0]
+      .trim();
+    if (!clean) return trimmed;
+    const vault = this.plugin.app.vault;
+    const byPath = vault.getAbstractFileByPath(clean);
+    let file: TFile | null = byPath instanceof TFile ? byPath : null;
+    if (!file) {
+      file = this.plugin.app.metadataCache.getFirstLinkpathDest(clean, '');
+    }
+    if (!file) {
+      const lower = clean.toLowerCase();
+      file =
+        vault
+          .getFiles()
+          .find((f) => f.name.toLowerCase() === lower || f.path.toLowerCase() === lower) ?? null;
+    }
+    if (!file) return trimmed;
+    const buf = await vault.readBinary(file);
+    return this.plugin.syncEngine.uploadSiteAsset(kind, new Uint8Array(buf), file.extension, mode);
+  }
+
   private async publish(): Promise<void> {
     await this.saveDraft();
     if (!this.target || this.isClosed) return;
@@ -312,6 +350,29 @@ export class SiteConfigPage {
       this.updateToolbar();
       return;
     }
+
+    if (this.draft.config.branding?.logo) {
+      this.draft.config.branding.logo = await this.resolveLocalAssetValue(
+        this.draft.config.branding.logo,
+        'logo',
+        mode
+      );
+    }
+    if (this.draft.config.watermark?.image) {
+      this.draft.config.watermark.image = await this.resolveLocalAssetValue(
+        this.draft.config.watermark.image,
+        'watermark-light',
+        mode
+      );
+    }
+    if (this.draft.config.watermark?.imageDark) {
+      this.draft.config.watermark.imageDark = await this.resolveLocalAssetValue(
+        this.draft.config.watermark.imageDark,
+        'watermark-dark',
+        mode
+      );
+    }
+    if (this.isClosed) return;
 
     const current = await engine.readSiteConfig(mode, this.draft.baseline);
     if (this.isClosed) return;

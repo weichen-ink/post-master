@@ -438,29 +438,125 @@ button.pm-hub-card:not(:disabled):hover .pm-hub-card-icon {
 }
 
 .pm-diff-group-header {
-  font-size: 12px;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
   font-weight: 700;
-  padding: 6px 4px;
-  margin-top: 6px;
-  border-bottom: 1px dashed var(--background-modifier-border);
+  padding: 7px 10px;
+  margin: 10px 0 4px;
+  border-radius: 7px;
+  border-left: 3px solid currentColor;
+}
+
+.pm-diff-group-header:first-child {
+  margin-top: 0;
+}
+
+.pm-diff-group-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.pm-diff-group-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+.pm-diff-group-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  background: color-mix(in srgb, currentColor 14%, transparent);
 }
 
 .pm-diff-group-header.is-add {
   color: var(--color-green, #16a34a);
+  background: color-mix(in srgb, var(--color-green, #16a34a) 9%, var(--background-primary));
 }
 
 .pm-diff-group-header.is-update {
   color: var(--text-accent);
+  background: color-mix(in srgb, var(--interactive-accent) 9%, var(--background-primary));
 }
 
 .pm-diff-group-header.is-delete {
   color: var(--color-red, #dc2626);
+  background: color-mix(in srgb, var(--color-red, #dc2626) 9%, var(--background-primary));
 }
 
 .pm-batch-summary-card {
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+.pm-batch-scan-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pm-batch-scan-bar::after {
+  content: "";
+  flex: 1;
+  min-width: 16px;
+  height: 1px;
+  background: var(--background-modifier-border);
+  opacity: 0.7;
+}
+
+.pm-batch-scan-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.pm-batch-scan-chips {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.pm-batch-scan-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  line-height: 1.4;
+  background: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  color: var(--text-muted);
+}
+
+.pm-batch-scan-chip-num {
+  font-weight: 600;
+  color: var(--text-normal);
+  font-variant-numeric: tabular-nums;
+}
+
+.pm-list-item-reason {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .pm-batch-stat-pills {
@@ -1466,9 +1562,7 @@ button.pm-hub-card:not(:disabled):hover .pm-hub-card-icon {
 
 .is-mobile .pm-settings .pm-settings-section > .pm-settings-nav-item,
 .is-mobile .pm-settings .pm-settings-section > .setting-item.mod-toggle,
-.is-mobile .pm-settings .pm-settings-section > .setting-item:has(.checkbox-container),
-.is-mobile .pm-settings .pm-settings-subrows > .setting-item.mod-toggle,
-.is-mobile .pm-settings .pm-settings-subrows > .setting-item:has(.checkbox-container) {
+.is-mobile .pm-settings .pm-settings-subrows > .setting-item.mod-toggle {
   flex-direction: row;
   align-items: center;
   justify-content: space-between;
@@ -1497,8 +1591,7 @@ button.pm-hub-card:not(:disabled):hover .pm-hub-card-icon {
 }
 
 .is-mobile .pm-settings-nav-item .setting-item-control,
-.is-mobile .pm-settings-section .setting-item.mod-toggle .setting-item-control,
-.is-mobile .pm-settings-section .setting-item:has(.checkbox-container) .setting-item-control {
+.is-mobile .pm-settings-section .setting-item.mod-toggle .setting-item-control {
   width: auto;
   flex: 0 0 auto;
   margin-top: 0;

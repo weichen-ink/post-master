@@ -123,6 +123,22 @@ export class BatchSyncModal extends PostMasterModal {
     const totalActionable = plan.toAdd.length + plan.toUpdate.length + effectiveDeleteCount;
 
     const summaryBox = contentEl.createDiv({ cls: 'pm-section-box pm-batch-summary-card' });
+
+    const scanBar = summaryBox.createDiv({ cls: 'pm-batch-scan-bar' });
+    scanBar.createSpan({ cls: 'pm-batch-scan-title', text: t('batchScannedLabel') });
+    const scanChips = scanBar.createDiv({ cls: 'pm-batch-scan-chips' });
+    const scanEntries: Array<[string, number]> = [
+      [t('badgePost'), plan.scanCounts.posts],
+      [t('badgePage'), plan.scanCounts.pages],
+      [t('badgeBook'), plan.scanCounts.books],
+      [t('badgeAsset'), plan.scanCounts.assets],
+    ];
+    for (const [label, count] of scanEntries) {
+      const chip = scanChips.createSpan({ cls: 'pm-batch-scan-chip' });
+      chip.createSpan({ cls: 'pm-batch-scan-chip-label', text: label });
+      chip.createSpan({ cls: 'pm-batch-scan-chip-num', text: String(count) });
+    }
+
     const statRow = summaryBox.createDiv({ cls: 'pm-batch-stat-pills' });
     const addPill = (cls: string, label: string, count: number) => {
       const pill = statRow.createDiv({ cls: `pm-batch-stat-pill ${cls}` });
@@ -137,17 +153,6 @@ export class BatchSyncModal extends PostMasterModal {
     addPill(plan.toUpdate.length > 0 ? 'is-update' : 'is-muted', t('batchStatUpdate'), plan.toUpdate.length);
     addPill(plan.toAdd.length > 0 ? 'is-add' : 'is-muted', t('batchStatAdd'), plan.toAdd.length);
     addPill('is-muted', t('batchStatSkip'), plan.unchangedCount);
-
-    summaryBox.createDiv({
-      cls: 'pm-batch-summary-sub',
-      text: t('batchSummaryBar', {
-        posts: plan.scanCounts.posts,
-        pages: plan.scanCounts.pages,
-        books: plan.scanCounts.books,
-        assets: plan.scanCounts.assets,
-        unchanged: plan.unchangedCount,
-      }),
-    });
 
     if (plan.warnings.length > 0) {
       const warnBox = contentEl.createDiv({ cls: 'pm-section-box pm-warn-box' });
@@ -194,10 +199,13 @@ export class BatchSyncModal extends PostMasterModal {
     }
 
     const listBox = contentEl.createDiv({ cls: 'pm-scroll-list' });
-    const renderGroup = (title: string, items: SyncDiffItem[], cls: string) => {
+    const renderGroup = (label: string, icon: string, items: SyncDiffItem[], cls: string) => {
       if (items.length === 0) return;
-      const header = listBox.createDiv({ cls: `pm-diff-group-header ${cls}`, text: title });
+      const header = listBox.createDiv({ cls: `pm-diff-group-header ${cls}` });
       header.setAttribute('role', 'heading');
+      setIcon(header.createSpan({ cls: 'pm-diff-group-icon' }), icon);
+      header.createSpan({ cls: 'pm-diff-group-title', text: label });
+      header.createSpan({ cls: 'pm-diff-group-count', text: String(items.length) });
       for (const item of items) {
         const row = listBox.createDiv({ cls: 'pm-list-item' });
         const left = row.createDiv({ cls: 'pm-list-item-left' });
@@ -206,7 +214,7 @@ export class BatchSyncModal extends PostMasterModal {
         if (item.deleteReason) {
           left.createSpan({
             text: t(item.deleteReason === 'unpublished-note' ? 'deleteUnpublishedNote' : 'deleteUnreferencedAsset'),
-            cls: 'pm-list-item-name',
+            cls: 'pm-list-item-reason',
           });
         }
         row.createSpan({
@@ -231,9 +239,9 @@ export class BatchSyncModal extends PostMasterModal {
       }
     };
 
-    renderGroup(t('batchGroupDelete', { count: plan.toDelete.length }), plan.toDelete, 'is-delete');
-    renderGroup(t('batchGroupUpdate', { count: plan.toUpdate.length }), plan.toUpdate, 'is-update');
-    renderGroup(t('batchGroupAdd', { count: plan.toAdd.length }), plan.toAdd, 'is-add');
+    renderGroup(t('batchGroupDeleteLabel'), 'trash-2', plan.toDelete, 'is-delete');
+    renderGroup(t('batchGroupUpdateLabel'), 'refresh-cw', plan.toUpdate, 'is-update');
+    renderGroup(t('batchGroupAddLabel'), 'plus-circle', plan.toAdd, 'is-add');
 
     const execProgress = createProgressWidget(contentEl, {
       initialText: '',
