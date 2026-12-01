@@ -138,6 +138,7 @@
 .pm-hub-brand-group {
   display: inline-flex;
   align-items: center;
+  flex-shrink: 0;
   gap: 8px;
   min-width: 0;
 }
@@ -164,6 +165,8 @@
   line-height: 24px;
   font-weight: 600;
   letter-spacing: -0.2px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .pm-hub-version {
@@ -1723,6 +1726,11 @@ button.pm-hub-card:not(:disabled):hover .pm-hub-card-icon {
 
 .is-mobile .pm-hub-dialog .pm-modal-nav {
   padding: 14px 16px 8px;
+  align-items: flex-start;
+}
+
+.is-mobile .pm-hub-status-group {
+  margin-inline-start: 0;
 }
 
 .is-mobile .pm-hub-dialog .modal-content {

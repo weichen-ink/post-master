@@ -168,15 +168,16 @@ export class PostMasterSettingTab extends PluginSettingTab {
       name: t('siteCfgTitle'),
       desc: t('setOpenSiteCfgRowDesc'),
       page: () => {
-        const tab = this;
+        const openPage = (containerEl: HTMLElement) => this.openWebsitePage(containerEl);
+        const onHide = () => this.hide();
         return new class extends SettingPage {
           display(): void {
             this.containerEl.empty();
-            tab.openWebsitePage(this.containerEl.createDiv({ cls: 'pm-settings pm-settings-site-content' }));
+            openPage(this.containerEl.createDiv({ cls: 'pm-settings pm-settings-site-content' }));
           }
 
           hide(): void {
-            tab.hide();
+            onHide();
           }
         }();
       },
