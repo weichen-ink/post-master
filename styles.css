@@ -1421,11 +1421,16 @@ button.pm-hub-card:not(:disabled):hover .pm-hub-card-icon {
   padding: 14px 18px;
 }
 
+.pm-settings-subrows > .pm-settings-dynamic-list:not(:empty) {
+  border-top: 1px solid var(--background-modifier-border);
+}
+
 .pm-settings-dynamic-list:empty {
   display: none;
 }
 
-.pm-settings .pm-settings-section > button.pm-settings-list-add-row {
+.pm-settings .pm-settings-section > button.pm-settings-list-add-row,
+.pm-settings .pm-settings-subrows > button.pm-settings-list-add-row {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1445,11 +1450,13 @@ button.pm-hub-card:not(:disabled):hover .pm-hub-card-icon {
   transition: background 0.15s ease, color 0.15s ease;
 }
 
-.pm-settings .pm-settings-dynamic-list:not(:empty) + button.pm-settings-list-add-row {
+.pm-settings .pm-settings-dynamic-list:not(:empty) + button.pm-settings-list-add-row,
+.pm-settings .pm-settings-subrows > button.pm-settings-list-add-row {
   border-top: 1px solid var(--background-modifier-border);
 }
 
-.pm-settings .pm-settings-section > button.pm-settings-list-add-row:hover {
+.pm-settings .pm-settings-section > button.pm-settings-list-add-row:hover,
+.pm-settings .pm-settings-subrows > button.pm-settings-list-add-row:hover {
   background: var(--background-modifier-hover);
   color: var(--text-normal);
 }

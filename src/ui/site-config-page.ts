@@ -30,6 +30,7 @@ const DIFF_FIELD_LABELS: Record<SiteConfigDiffField, TranslationKey> = {
   'integrations.comments': 'siteCfgSecComments',
   'integrations.analytics': 'siteCfgSecAnalytics',
   watermark: 'siteCfgSecWatermark',
+  urlReplacements: 'siteCfgSecUrlReplace',
   footer: 'siteCfgSecFooter',
 };
 
@@ -1160,6 +1161,89 @@ export class SiteConfigPage {
     );
 
     syncWatermarkGroups();
+
+    // 9. URL Replacements
+    const urlReplaceBox = section('siteCfgSecUrlReplace', '🔁');
+    cfg.urlReplacements = Array.isArray(cfg.urlReplacements) ? cfg.urlReplacements : [];
+    let urlReplaceEnabled = cfg.urlReplacements.length > 0;
+    let stashedUrlRules: Array<{ from: string; to: string }> = [];
+    let urlReplaceDetailsEl: HTMLElement | null = null;
+    let urlReplaceListEl: HTMLElement | null = null;
+
+    const renderUrlReplaceRows = () => {
+      if (!urlReplaceListEl) return;
+      urlReplaceListEl.empty();
+      cfg.urlReplacements.forEach((rule, idx) => {
+        const itemRow = urlReplaceListEl!.createDiv({ cls: 'pm-inline-grid-row' });
+        const fromInput = itemRow.createEl('input', {
+          type: 'text',
+          cls: 'pm-form-input',
+          value: rule.from,
+          placeholder: t('siteCfgUrlReplaceFromPlaceholder'),
+          attr: { 'aria-label': t('siteCfgUrlReplaceFromPlaceholder') },
+        });
+        fromInput.oninput = () => {
+          rule.from = fromInput.value;
+          this.onLocalChange();
+        };
+
+        const toInput = itemRow.createEl('input', {
+          type: 'text',
+          cls: 'pm-form-input',
+          value: rule.to,
+          placeholder: t('siteCfgUrlReplaceToPlaceholder'),
+          attr: { 'aria-label': t('siteCfgUrlReplaceToPlaceholder') },
+        });
+        toInput.oninput = () => {
+          rule.to = toInput.value;
+          this.onLocalChange();
+        };
+
+        createDeleteIconBtn(itemRow, () => {
+          cfg.urlReplacements.splice(idx, 1);
+          renderUrlReplaceRows();
+          this.onLocalChange();
+        });
+      });
+    };
+
+    const syncUrlReplaceGroup = () => {
+      if (!urlReplaceDetailsEl) return;
+      if (urlReplaceEnabled) urlReplaceDetailsEl.removeClass('pm-hidden');
+      else urlReplaceDetailsEl.addClass('pm-hidden');
+    };
+
+    row(urlReplaceBox, '🔁', 'siteCfgUrlReplaceEnable', 'siteCfgUrlReplaceDesc').addToggle((toggle) =>
+      toggle.setValue(urlReplaceEnabled).onChange((value) => {
+        urlReplaceEnabled = value;
+        if (value) {
+          if (cfg.urlReplacements.length === 0) {
+            cfg.urlReplacements = stashedUrlRules.length > 0
+              ? stashedUrlRules.map((r) => ({ ...r }))
+              : [{ from: '', to: '' }];
+          }
+          renderUrlReplaceRows();
+        } else {
+          stashedUrlRules = cfg.urlReplacements
+            .filter((r) => r.from || r.to)
+            .map((r) => ({ ...r }));
+          cfg.urlReplacements = [];
+          renderUrlReplaceRows();
+        }
+        syncUrlReplaceGroup();
+        this.onLocalChange();
+      })
+    );
+
+    urlReplaceDetailsEl = urlReplaceBox.createDiv({ cls: 'pm-settings-subrows' });
+    urlReplaceListEl = urlReplaceDetailsEl.createDiv({ cls: 'pm-dynamic-list pm-settings-dynamic-list' });
+    renderUrlReplaceRows();
+    createListAddRow(urlReplaceDetailsEl, 'siteCfgUrlReplaceAdd', () => {
+      cfg.urlReplacements.push({ from: '', to: '' });
+      renderUrlReplaceRows();
+      this.onLocalChange();
+    });
+    syncUrlReplaceGroup();
 
     // 10. Footer
     const footer = section('siteCfgSecFooter', '🏷️');

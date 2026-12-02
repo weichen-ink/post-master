@@ -122,6 +122,7 @@ export type SiteConfigDiffField =
   | 'integrations.comments'
   | 'integrations.analytics'
   | 'watermark'
+  | 'urlReplacements'
   | 'footer';
 
 /** Return the list of user-editable Website Settings sections/fields that differ between local and remote. */
@@ -202,6 +203,12 @@ export function diffSiteConfigs(local: SiteConfigData, remote: SiteConfigData): 
     colorDark: cfg.watermark?.colorDark ?? '#111827',
   });
   if (!same(normWatermark(local), normWatermark(remote))) diffs.push('watermark');
+
+  const normUrlReplacements = (cfg: SiteConfigData) =>
+    (cfg.urlReplacements ?? [])
+      .filter((r) => Boolean(r.from))
+      .map((r) => ({ from: r.from ?? '', to: r.to ?? '' }));
+  if (!same(normUrlReplacements(local), normUrlReplacements(remote))) diffs.push('urlReplacements');
 
   const normFooter = (cfg: SiteConfigData) => ({
     startYear: cfg.footer?.startYear ?? 0,
