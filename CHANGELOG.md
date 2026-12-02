@@ -2,6 +2,18 @@
 
 版本号按十进制进位。`1.1.9` 的下一次补丁更新使用 `1.2.0`，`1.9.9` 的下一次补丁更新使用 `2.0.0`。
 
+## 1.1.8 · 2026-12-02
+
+- 网站设置增加社交图标预览和链接排序，首页精选采用自适应卡片布局，页脚 HTML 编辑框支持调整高度。
+- 关闭网址替换时保留已配置的规则。
+- 网站设置支持仅上传配置和手动触发部署。
+
+### English summary
+
+- Add social icon previews and reordering, responsive featured cards, and a resizable footer HTML editor.
+- Keep saved URL replacement rules when disabled.
+- Add options to upload settings without CI and manually trigger deployment.
+
 ## 1.1.0 · 2026-12-02
 
 - 修复模板更新预览中的内联样式、元素创建和异步回调问题，保留桌面导出的非法路径检查。
