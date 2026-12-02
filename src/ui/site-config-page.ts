@@ -538,7 +538,7 @@ export class SiteConfigPage {
 
           const moveButtons = listEl.children[nextIndex].querySelectorAll<HTMLButtonElement>('.pm-link-move-btn');
           const focused = moveButtons[offset === -1 ? 0 : 1];
-          (focused.disabled ? moveButtons[offset === -1 ? 1 : 0] : focused).focus();
+          (focused.disabled ? moveButtons[offset === -1 ? 1 : 0] : focused).focus({ preventScroll: true });
         };
       }
       createDeleteIconBtn(actions, () => {
@@ -1191,9 +1191,10 @@ export class SiteConfigPage {
 
     const renderUrlReplaceRows = () => {
       if (!urlReplaceListEl) return;
-      urlReplaceListEl.empty();
+      const listEl = urlReplaceListEl;
+      listEl.empty();
       cfg.urlReplacements.forEach((rule, idx) => {
-        const itemRow = urlReplaceListEl!.createDiv({ cls: 'pm-inline-grid-row' });
+        const itemRow = listEl.createDiv({ cls: 'pm-inline-grid-row' });
         const fromInput = itemRow.createEl('input', {
           type: 'text',
           cls: 'pm-form-input',
@@ -1218,11 +1219,7 @@ export class SiteConfigPage {
           this.onLocalChange();
         };
 
-        createDeleteIconBtn(itemRow, () => {
-          cfg.urlReplacements.splice(idx, 1);
-          renderUrlReplaceRows();
-          this.onLocalChange();
-        });
+        createLinkRowActions(itemRow, listEl, cfg.urlReplacements, idx, renderUrlReplaceRows);
       });
     };
 
@@ -1310,7 +1307,7 @@ export class SiteConfigPage {
     htmlRow.settingEl.addClass('pm-settings-html-row');
     const htmlArea = htmlRow.controlEl.createEl('textarea', {
       cls: 'pm-settings-html',
-      attr: { 'aria-label': t('siteCfgCustomHtml') },
+      attr: { 'aria-label': t('siteCfgCustomHtml'), rows: '5' },
     });
     htmlArea.value = cfg.footer.customHtml || '';
     htmlArea.oninput = () => {

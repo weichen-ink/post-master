@@ -3,6 +3,7 @@ import { DEFAULT_SITE_CONFIG, MANAGED_COLLECTION_DIRS, SECRET_STORAGE_KEY } from
 import type {
   BatchSyncPlan,
   ContentCollection,
+  OperationLogEntry,
   PostMasterSettings,
   ProgressReporter,
   PublishedFile,
@@ -10,7 +11,7 @@ import type {
   SyncDiffItem,
   SyncExecutionSummary,
 } from '../types';
-import { GitHubApiClient, type AtomicUploadInput, type RemoteTreeEntry, type RepoVerifyResult } from './github-client';
+import { GitHubApiClient, PublishBranchChanged, type AtomicUploadInput, type RemoteTreeEntry, type RepoVerifyResult } from './github-client';
 import type { SiteAsset } from './publish-file';
 import { computeGitBlobSha1 } from './hash';
 import { normalizeSiteConfig } from './site-config';
@@ -73,7 +74,11 @@ export class PostMasterSyncEngine {
   constructor(
     app: App,
     getSettings: () => PostMasterSettings,
-    private readonly persistOwnership: () => Promise<void> = async () => {}
+    private readonly persistOwnership: () => Promise<void> = async () => {},
+    private readonly recordOperation?: (
+      operation: OperationLogEntry['operation'],
+      status: OperationLogEntry['status'],
+    ) => Promise<void>,
   ) {
     this.app = app;
     this.getSettings = getSettings;
@@ -85,15 +90,23 @@ export class PostMasterSyncEngine {
     return this.syncInFlight;
   }
 
-  private async runExclusiveSync<T>(work: () => Promise<T>): Promise<T> {
+  private async runExclusiveSync<T>(operation: OperationLogEntry['operation'], work: () => Promise<T>): Promise<T> {
     if (this.syncInFlight) {
       throw new Error('Another publish or batch sync operation is already in progress.');
     }
     this.syncInFlight = true;
+    let status: OperationLogEntry['status'] = 'failed';
     try {
-      return await work();
+      const result = await work();
+      status = 'success';
+      return result;
+    } catch (error) {
+      if (error instanceof PublishBranchChanged) status = 'branchChanged';
+      throw error;
     } finally {
       this.syncInFlight = false;
+      // Logging failures must never replace a publishing result.
+      await this.recordOperation?.(operation, status).catch(() => {});
     }
   }
 
@@ -403,7 +416,7 @@ export class PostMasterSyncEngine {
       onProgress?: ProgressReporter;
     } = {}
   ): Promise<SyncExecutionSummary> {
-    return this.runExclusiveSync(async () => {
+    return this.runExclusiveSync('batchSync', async () => {
       const target = this.getTarget(plan.mode);
       if (target.key !== plan.target || target.ownershipScope !== plan.ownershipScope) {
         throw new Error('The publishing target or excluded folders changed. Open a new sync preview.');
@@ -529,7 +542,7 @@ export class PostMasterSyncEngine {
       onProgress?: ProgressReporter;
     } = {}
   ): Promise<SyncExecutionSummary> {
-    return this.runExclusiveSync(async () => {
+    return this.runExclusiveSync('publishNote', async () => {
       const s = this.getSettings();
       if (this.isExcluded(file)) {
         throw new Error('This note is inside an excluded folder.');
@@ -701,15 +714,15 @@ export class PostMasterSyncEngine {
     expectedTarget?: string,
     assets: SiteAsset[] = []
   ): Promise<void> {
-    const mode = preferredMode || this.getActiveMode();
-    if (!mode) throw new Error('No publishing target configured');
-    const target = this.getTarget(mode);
-    if (expectedTarget !== undefined && target.key !== expectedTarget) {
-      throw new Error('The publishing target changed. Reopen website settings and try again.');
-    }
-
     const message = 'chore(config): update site.config.json via Post Master';
-    await this.runExclusiveSync(async () => {
+    await this.runExclusiveSync('siteConfig', async () => {
+      const mode = preferredMode || this.getActiveMode();
+      if (!mode) throw new Error('No publishing target configured');
+      const target = this.getTarget(mode);
+      if (expectedTarget !== undefined && target.key !== expectedTarget) {
+        throw new Error('The publishing target changed. Reopen website settings and try again.');
+      }
+
       if (target.client) {
         if (assets.length) {
           await target.client.writeSiteConfigWithAssets(SITE_CONFIG_PATH, config, assets, message, expectedSha);

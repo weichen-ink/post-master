@@ -8,6 +8,7 @@ import type { LanguageSetting } from '../types';
 import { BatchSyncModal } from './batch-sync-modal';
 import { PostMasterHubModal } from './hub-modal';
 import { openModalSafely } from './navigation';
+import { OperationLogModal } from './operation-log-modal';
 import { prependEmoji, settingsHeading, settingsLink, settingsSection } from './settings-layout';
 import { SiteConfigPage } from './site-config-page';
 import { renderTemplateUpdateSetting } from './template-update-setting';
@@ -27,7 +28,7 @@ export class PostMasterSettingTab extends PluginSettingTab {
   constructor(app: App, plugin: PostMasterPlugin) {
     super(app, plugin);
     this.plugin = plugin;
-    this.containerEl.addClass('pm-settings');
+    this.containerEl.addClass('pm-settings', 'wm-plugin-settings');
   }
 
   hide(): void {
@@ -49,7 +50,7 @@ export class PostMasterSettingTab extends PluginSettingTab {
     setIcon(back, 'arrow-left');
     back.onclick = () => {
       this.display();
-      containerEl.querySelector<HTMLButtonElement>('.pm-settings-site-entry')?.focus();
+      containerEl.querySelector<HTMLElement>('.pm-settings-website-entry')?.focus();
     };
     settingsHeading(header, plugin.t('siteCfgTitle'), '🌐');
     const content = page.createDiv({ cls: 'pm-settings-site-content' });
@@ -71,7 +72,7 @@ export class PostMasterSettingTab extends PluginSettingTab {
     setIcon(back, 'arrow-left');
     back.onclick = () => {
       this.display();
-      containerEl.querySelector<HTMLButtonElement>('.pm-settings-gh-entry')?.focus();
+      containerEl.querySelector<HTMLElement>('.pm-settings-gh-entry')?.focus();
     };
     settingsHeading(header, plugin.t('setSecGithub'), '🛰️');
     const content = page.createDiv({ cls: 'pm-settings-site-content' });
@@ -109,42 +110,32 @@ export class PostMasterSettingTab extends PluginSettingTab {
 
   private renderLegacyGitHubEntry(setting: Setting): void {
     prependEmoji(setting.nameEl, '🛰️', setting.settingEl);
-    const open = () => this.showGitHubSettings();
-    this.bindLegacyNavigation(setting, open);
-    setting.addButton((button) => {
-      button.buttonEl.addClass('pm-settings-site-entry', 'pm-settings-gh-entry');
-      button.buttonEl.setAttribute('aria-label', this.plugin.t('setSecGithub'));
-      button.setIcon('chevron-right').onClick((event) => {
-        event.stopPropagation();
-        open();
-      });
-    });
+    setting.settingEl.addClass('pm-settings-gh-entry');
+    this.bindLegacyNavigation(setting, () => this.showGitHubSettings());
   }
 
   private bindLegacyNavigation(setting: Setting, open: () => void): void {
-    setting.settingEl.addClass('pm-settings-nav-item');
-    setting.settingEl.setAttribute('role', 'button');
-    setting.settingEl.setAttribute('tabindex', '0');
-    setting.settingEl.onclick = open;
-    setting.settingEl.onkeydown = (event) => {
-      if (event.target !== setting.settingEl || (event.key !== 'Enter' && event.key !== ' ')) return;
+    const row = setting.settingEl;
+    row.addClass('pm-settings-nav-item', 'pm-settings-site-entry', 'mod-navigable', 'wm-settings-nav');
+    row.setAttribute('role', 'button');
+    row.setAttribute('tabindex', '0');
+    row.onclick = open;
+    row.onkeydown = (event) => {
+      if (event.target !== row || (event.key !== 'Enter' && event.key !== ' ')) return;
       event.preventDefault();
       open();
     };
+    const chevron = setting.controlEl.createSpan({
+      cls: 'wm-settings-chevron',
+      attr: { 'aria-hidden': 'true' },
+    });
+    setIcon(chevron, 'chevron-right');
   }
 
   private renderLegacyWebsiteEntry(setting: Setting): void {
     prependEmoji(setting.nameEl, '⚙️', setting.settingEl);
-    const open = () => this.showWebsiteSettings();
-    this.bindLegacyNavigation(setting, open);
-    setting.addButton((button) => {
-      button.buttonEl.addClass('pm-settings-site-entry');
-      button.buttonEl.setAttribute('aria-label', this.plugin.t('siteCfgTitle'));
-      button.setIcon('chevron-right').onClick((event) => {
-        event.stopPropagation();
-        open();
-      });
-    });
+    setting.settingEl.addClass('pm-settings-website-entry');
+    this.bindLegacyNavigation(setting, () => this.showWebsiteSettings());
   }
 
   private buildSettingGroups(): SettingDefinitionGroup[] {
@@ -177,7 +168,7 @@ export class PostMasterSettingTab extends PluginSettingTab {
         return new class extends SettingPage {
           display(): void {
             this.containerEl.empty();
-            openPage(this.containerEl.createDiv({ cls: 'pm-settings pm-settings-site-content' }));
+            openPage(this.containerEl.createDiv({ cls: 'pm-settings wm-plugin-settings pm-settings-site-content' }));
           }
 
           hide(): void {
@@ -202,7 +193,7 @@ export class PostMasterSettingTab extends PluginSettingTab {
         return new class extends SettingPage {
           display(): void {
             this.containerEl.empty();
-            renderGh(this.containerEl.createDiv({ cls: 'pm-settings pm-settings-site-content' }));
+            renderGh(this.containerEl.createDiv({ cls: 'pm-settings wm-plugin-settings pm-settings-site-content' }));
           }
         }();
       },
@@ -269,12 +260,6 @@ export class PostMasterSettingTab extends PluginSettingTab {
             await plugin.saveSettings();
           }));
         }),
-        row('🧰', 'setOpenHubRow', 'setOpenHubRowDesc', (setting) => {
-          setting.addButton((button) => button.setButtonText(t('setOpenBtn')).onClick(() => {
-            this.app.setting?.close?.();
-            void openModalSafely(new PostMasterHubModal(this.app, plugin));
-          }));
-        }),
       ]),
       group('editor', '📝', 'setSecEditor', [
         row('🎨', 'setRenderShortcodeName', 'setRenderShortcodeDesc', (setting) => {
@@ -311,6 +296,20 @@ export class PostMasterSettingTab extends PluginSettingTab {
             await plugin.saveSettings();
             plugin.refreshRibbonButton();
           }));
+        }),
+      ]),
+      group('tools', '🪄', 'setSecTools', [
+        row('🧰', 'setOpenHubRow', 'setOpenHubRowDesc', (setting) => {
+          this.bindLegacyNavigation(setting, () => {
+            this.app.setting?.close?.();
+            void openModalSafely(new PostMasterHubModal(this.app, plugin));
+          });
+        }),
+        row('📝', 'opLogTitle', 'opLogDesc', (setting) => {
+          this.bindLegacyNavigation(setting, () => {
+            this.app.setting?.close?.();
+            void openModalSafely(new OperationLogModal(this.app, plugin));
+          });
         }),
       ]),
       group('about', '🏷️', 'setSecAbout', [{

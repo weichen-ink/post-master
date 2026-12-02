@@ -53,6 +53,7 @@ export const DEFAULT_SETTINGS: PostMasterSettings = {
   excludedFolders: '',
   autoCopyUrlOnPublish: true,
   publishedFiles: {},
+  operationLogs: [],
 
   enableShortcodeRender: true,
   enableEditorContextMenu: true,

@@ -11,7 +11,7 @@ export function prependEmoji(element: HTMLElement, emoji: string, settingEl?: HT
 
 export function settingsHeading(parent: HTMLElement, title: string, emoji: string): void {
   const heading = new Setting(parent).setName(title).setHeading();
-  heading.settingEl.addClass('pm-settings-heading-row');
+  heading.settingEl.addClass('pm-settings-heading-row', 'wm-settings-heading');
   heading.descEl.remove();
   prependEmoji(heading.nameEl, emoji);
 }
@@ -19,7 +19,7 @@ export function settingsHeading(parent: HTMLElement, title: string, emoji: strin
 export function settingsSection(parent: HTMLElement, title: string, emoji: string): HTMLElement {
   const section = parent.createDiv({ cls: 'pm-settings-nav-section' });
   settingsHeading(section, title, emoji);
-  return section.createDiv({ cls: 'pm-settings-section' });
+  return section.createDiv({ cls: 'pm-settings-section wm-settings-group' });
 }
 
 export function settingRow(

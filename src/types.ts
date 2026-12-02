@@ -3,6 +3,12 @@ import type { TFile } from 'obsidian';
 export type ContentCollection = 'posts' | 'pages' | 'books';
 export type LanguageSetting = 'auto' | 'zh' | 'en';
 
+export interface OperationLogEntry {
+  timestamp: number;
+  operation: 'publishNote' | 'batchSync' | 'siteConfig';
+  status: 'success' | 'failed' | 'branchChanged';
+}
+
 export interface PostMasterSettings {
   githubOwner: string;
   githubRepo: string;
@@ -20,6 +26,7 @@ export interface PostMasterSettings {
   excludedFolders: string;
   autoCopyUrlOnPublish: boolean;
   publishedFiles: Record<string, Record<string, PublishedFile>>;
+  operationLogs: OperationLogEntry[];
 
   enableShortcodeRender: boolean;
   enableEditorContextMenu: boolean;

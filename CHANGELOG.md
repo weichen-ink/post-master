@@ -2,6 +2,18 @@
 
 版本号按十进制进位。`1.1.9` 的下一次补丁更新使用 `1.2.0`，`1.9.9` 的下一次补丁更新使用 `2.0.0`。
 
+## 1.1.9 · 2026-12-03
+
+- 统一插件设置页的分组标题、移动端输入框和导航箭头。
+- 网站设置支持排序网址替换规则，调整顺序时保持当前滚动位置。恢复页脚 HTML 输入框标题，默认显示五行。
+- 在「关于」上方提供工作台和操作日志入口。发布、同步和网站设置记录支持查看、复制和导出。
+
+### English summary
+
+- Align settings headings, mobile controls, and navigation rows with File Master.
+- Add reordering for URL replacement rules and restore the footer HTML label with a five-line editor.
+- Open the workspace and view, copy, or export recent operation logs from Settings.
+
 ## 1.1.8 · 2026-12-02
 
 - 网站设置增加社交图标预览和链接排序，首页精选采用自适应卡片布局，页脚 HTML 编辑框支持调整高度。

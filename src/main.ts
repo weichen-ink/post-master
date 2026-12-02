@@ -19,7 +19,7 @@ import { createDirectiveLivePreviewExtension } from './directives/live-preview';
 import { TemplateUpdater } from './core/template-updater';
 import { createDirectivePostProcessor } from './directives/reading-view';
 import { resolveActiveLocale, translate, type TranslationKey } from './i18n';
-import type { PostMasterSettings } from './types';
+import type { OperationLogEntry, PostMasterSettings } from './types';
 import { BatchSyncModal } from './ui/batch-sync-modal';
 import { ConfirmEnableShareModal, PostMasterHubModal } from './ui/hub-modal';
 import { openModalSafely } from './ui/navigation';
@@ -53,6 +53,8 @@ const COMMAND_TITLE_KEYS: Array<[string, TranslationKey]> = [
   ['insert-shortcode-block', 'cmdInsertShortcode'],
 ];
 
+const MAX_OPERATION_LOGS = 100;
+
 export default class PostMasterPlugin extends Plugin {
   settings: PostMasterSettings = { ...DEFAULT_SETTINGS };
   syncEngine!: PostMasterSyncEngine;
@@ -78,7 +80,7 @@ export default class PostMasterPlugin extends Plugin {
       } catch {
         new Notice(this.t('ownershipSaveFailed'));
       }
-    });
+    }, (operation, status) => this.recordOperation(operation, status));
 
     const legacyToken = this.settings.legacyTokenFallback;
     if (legacyToken) {
@@ -119,6 +121,19 @@ export default class PostMasterPlugin extends Plugin {
     if (!this.settings.bookmarkMetadataCache || typeof this.settings.bookmarkMetadataCache !== 'object') {
       this.settings.bookmarkMetadataCache = {};
     }
+    const logs = this.settings.operationLogs;
+    this.settings.operationLogs = Array.isArray(logs) ? logs.slice(0, MAX_OPERATION_LOGS) : [];
+  }
+
+  private async recordOperation(
+    operation: OperationLogEntry['operation'],
+    status: OperationLogEntry['status'],
+  ): Promise<void> {
+    this.settings.operationLogs = [
+      { timestamp: Date.now(), operation, status },
+      ...this.settings.operationLogs.slice(0, MAX_OPERATION_LOGS - 1),
+    ];
+    await this.saveSettings();
   }
 
   async saveSettings(): Promise<void> {
@@ -478,7 +493,7 @@ export default class PostMasterPlugin extends Plugin {
     return url;
   }
 
-  private async writeClipboardSafe(text: string): Promise<boolean> {
+  async writeClipboardSafe(text: string): Promise<boolean> {
     try {
       if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(text);

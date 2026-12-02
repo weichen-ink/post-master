@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createMockVault, loadCompiledPlugin, loadInternalTsModule, MockElement } from './helpers/mock-obsidian.mjs';
 
-test('Website settings publish social icon selections and reordered navigation, links and cards', async () => {
+test('Website settings publish reordered navigation, links, cards and URL rules', async () => {
   const { SiteConfigPage } = loadInternalTsModule('src/ui/site-config-page.ts');
   const { normalizeSiteConfig } = loadInternalTsModule('src/core/site-config.ts');
   const config = normalizeSiteConfig({
@@ -15,6 +15,10 @@ test('Website settings publish social icon selections and reordered navigation, 
     social: [
       { id: 'github', name: 'GitHub', href: 'https://github.com/' },
       { id: 'rss', name: 'RSS', href: '/rss.xml' },
+    ],
+    urlReplacements: [
+      { from: '/raw/', to: '/public/' },
+      { from: '/public/', to: '/images/' },
     ],
     entries: [
       { title: 'About', label: 'Site', href: '/about', description: 'About me' },
@@ -40,14 +44,15 @@ test('Website settings publish social icon selections and reordered navigation, 
   page.open();
   await new Promise(setImmediate);
 
-  const [navList, socialList, entriesList] = content.querySelectorAll('.pm-settings-dynamic-list');
+  const [navList, socialList, entriesList, replacementsList] = content.querySelectorAll('.pm-settings-dynamic-list');
   const moveButtons = (list) => list.querySelectorAll('.pm-link-move-btn');
-  for (const list of [navList, socialList, entriesList]) {
+  for (const list of [navList, socialList, entriesList, replacementsList]) {
     assert.deepEqual(moveButtons(list).map((button) => button.disabled), [true, false, false, true]);
   }
   moveButtons(navList)[1].onclick(); // Home down
   moveButtons(socialList)[1].onclick(); // GitHub down
   moveButtons(entriesList)[2].onclick(); // Books up
+  moveButtons(replacementsList)[1].onclick();
   const firstIconPicker = content.querySelector('.pm-social-icon-picker');
   const wechat = firstIconPicker.querySelectorAll('.pm-social-icon-option')
     .find((button) => button.textContent === 'WeChat');
@@ -55,12 +60,13 @@ test('Website settings publish social icon selections and reordered navigation, 
   wechat.onclick();
   assert.equal(firstIconPicker.querySelector('.pm-social-icon-name').textContent, 'WeChat');
   const fields = content.querySelectorAll('.pm-site-cfg-diff-chip').map((chip) => chip.textContent);
-  assert.deepEqual(fields, ['siteCfgSecNav', 'siteCfgSecSocial', 'siteCfgSecEntries']);
+  assert.deepEqual(fields, ['siteCfgSecNav', 'siteCfgSecSocial', 'siteCfgSecEntries', 'siteCfgSecUrlReplace']);
   content.querySelector('.pm-site-cfg-actions').querySelector('button.mod-cta').onclick();
   await new Promise(setImmediate);
   assert.deepEqual(published.navigation.header, [...config.navigation.header].reverse());
   assert.deepEqual(published.social, [{ ...config.social[1], id: 'wechat' }, config.social[0]]);
   assert.deepEqual(published.entries, [...config.entries].reverse());
+  assert.deepEqual(published.urlReplacements, [...config.urlReplacements].reverse());
   page.dispose();
 });
 
@@ -114,6 +120,7 @@ test('Compiled main.js loads on Mobile (zero Node fs/path requires), navigates H
   const activeFile = vault.getAbstractFileByPath('draft.md');
 
   const workspaceListeners = new Map();
+  let settingsCloses = 0;
   const mockEditor = {
     _text: 'Selected line',
     getSelection() { return this._text; },
@@ -128,6 +135,7 @@ test('Compiled main.js loads on Mobile (zero Node fs/path requires), navigates H
   const app = {
     vault,
     metadataCache,
+    setting: { close: () => { settingsCloses++; } },
     secretStorage: {
       getSecret: (k) => secretMap.get(k) || null,
       setSecret: (k, v) => secretMap.set(k, v),
@@ -207,11 +215,34 @@ test('Compiled main.js loads on Mobile (zero Node fs/path requires), navigates H
   const updatedRaw = await vault.read(activeFile);
   assert.match(updatedRaw, /share: true/);
   assert.ok(notices.some((n) => n.includes('draft.md')));
+  await assert.rejects(plugin.syncEngine.writeSiteConfig({}, 'github', undefined, 'outdated-target'));
+  await plugin.loadSettings();
+  assert.deepEqual(
+    Array.from(plugin.settings.operationLogs, ({ operation, status }) => [operation, status]),
+    [['siteConfig', 'failed'], ['publishNote', 'success']],
+  );
 
   // 4. Test SettingsTab displays cleanly in both zh and en
   const settingTab = plugin._settingTabs[0];
   settingTab.display();
   assert.ok(settingTab.containerEl.textContent.includes('GitHub'));
+  const toolRows = settingTab.containerEl.querySelectorAll('.pm-settings-nav-item').slice(-2);
+  assert.match(toolRows[0].textContent, /打开 Post Master 工作台/);
+  assert.match(toolRows[1].textContent, /操作与调试日志/);
+  toolRows[0].onclick();
+  await new Promise(setImmediate);
+  assert.ok(openedModals.at(-1).contentEl.querySelector('button.pm-hub-card'));
+  openedModals.at(-1).close();
+  toolRows[1].onkeydown({ target: toolRows[1], key: 'Enter', preventDefault() {} });
+  await new Promise(setImmediate);
+  assert.equal(settingsCloses, 2);
+  const log = openedModals.at(-1).contentEl;
+  assert.match(log.textContent, /更新网站设置.*失败.*发布笔记.*成功/);
+  let copied = '';
+  plugin.writeClipboardSafe = async (text) => { copied = text; return true; };
+  await log.querySelectorAll('button').find((button) => button.textContent === '复制日志').onclick();
+  assert.match(copied, /发布笔记 — 成功/);
+  openedModals.at(-1).close();
   plugin.settings.language = 'en';
   settingTab.display();
   assert.ok(settingTab.containerEl.textContent.includes('GitHub connection'));
@@ -219,8 +250,9 @@ test('Compiled main.js loads on Mobile (zero Node fs/path requires), navigates H
   assert.equal(settingTab.containerEl.querySelector('.pm-settings-about-grid').children.length, 6);
   const websiteRow = settingTab.containerEl.querySelector('.pm-settings-nav-item');
   assert.ok(websiteRow);
-  const websiteEntry = settingTab.containerEl.querySelector('button.pm-settings-site-entry');
-  assert.equal(websiteEntry.getAttribute('aria-label'), 'Website settings');
+  assert.equal(websiteRow.getAttribute('role'), 'button');
+  assert.equal(websiteRow.querySelectorAll('button').length, 0);
+  assert.ok(websiteRow.querySelector('.wm-settings-chevron'));
   websiteRow.onclick();
   assert.ok(settingTab.containerEl.textContent.includes('Website address'));
   assert.ok(!settingTab.containerEl.textContent.includes('Address for copied links'));
@@ -248,7 +280,7 @@ test('Settings tab renders unified File-Master-style sections and opens website 
   assert.ok(tab.containerEl.querySelector('.pm-settings-about-footer'));
   assert.ok(!tab.containerEl.textContent.includes('Local export'));
 
-  const websiteBtn = tab.containerEl.querySelector('button.pm-settings-site-entry');
+  const websiteBtn = tab.containerEl.querySelector('.pm-settings-website-entry');
   assert.ok(websiteBtn);
   tab.showWebsiteSettings();
   assert.ok(tab.containerEl.textContent.includes('Website address'));
