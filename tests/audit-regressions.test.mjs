@@ -652,9 +652,10 @@ test('SiteConfigPage auto-fetches remote on open, shows live field diffs, and cl
   assert.deepEqual(chips, ['网站名称']);
 
   const actions = settingTab.containerEl.querySelector('.pm-site-cfg-actions').querySelectorAll('button');
-  assert.equal(actions[0].textContent, '还原为远程配置');
-  assert.equal(actions[1].textContent, '更新网站设置');
-  assert.equal(actions[1].disabled, false);
+  assert.equal(actions[0].textContent, '重新校对');
+  assert.equal(actions[1].textContent, '还原为远程配置');
+  assert.equal(actions[2].textContent, '更新网站设置');
+  assert.equal(actions[2].disabled, false);
 
   // Edit another field live -> diff chips immediately reflect both fields
   const urlInput = settingTab.containerEl
@@ -666,7 +667,7 @@ test('SiteConfigPage auto-fetches remote on open, shows live field diffs, and cl
   assert.deepEqual(updatedChips, ['网站名称', '网站地址']);
 
   // Click "更新网站设置" -> pushes to GitHub, preserves customKeep, clears diff chips, marks synced
-  await actions[1].onclick();
+  await actions[2].onclick();
   await new Promise((r) => setTimeout(r, 20));
   assert.equal(putCount, 1);
   assert.equal(remoteJson.title, 'Local Draft Title');
@@ -678,7 +679,8 @@ test('SiteConfigPage auto-fetches remote on open, shows live field diffs, and cl
   assert.equal(settingTab.containerEl.querySelectorAll('.pm-site-cfg-diff-chip').length, 0);
   const syncedActions = settingTab.containerEl.querySelector('.pm-site-cfg-actions').querySelectorAll('button');
   assert.equal(syncedActions[0].textContent, '重新校对');
-  assert.equal(syncedActions[1].disabled, true);
+  assert.ok(syncedActions[1].classList.contains('pm-hidden'));
+  assert.equal(syncedActions[2].disabled, true);
 });
 
 test('Hub button state matrix: unconfigured, local-no-path, local-ready (overrides offline GitHub), and copy-link gating', async () => {

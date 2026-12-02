@@ -56,6 +56,7 @@ export class SiteConfigPage {
   private toolbarEl: HTMLElement | null = null;
   private statusEl: HTMLElement | null = null;
   private chipsEl: HTMLElement | null = null;
+  private recheckBtn: HTMLButtonElement | null = null;
   private secondaryBtn: HTMLButtonElement | null = null;
   private primaryBtn: HTMLButtonElement | null = null;
   private fieldsEl: HTMLFieldSetElement | null = null;
@@ -199,8 +200,13 @@ export class SiteConfigPage {
 
     if (this.fieldsEl) this.fieldsEl.disabled = this.busy;
 
+    if (this.recheckBtn) {
+      this.recheckBtn.disabled = this.busy || this.syncing;
+    }
+
     if (this.secondaryBtn) {
-      this.secondaryBtn.textContent = diffs.length > 0 ? t('siteCfgRevertRemote') : t('siteCfgReadTarget');
+      this.secondaryBtn.textContent = t('siteCfgRevertRemote');
+      this.secondaryBtn.classList.toggle('pm-hidden', diffs.length === 0);
       this.secondaryBtn.disabled = this.busy || this.syncing;
     }
 
@@ -1116,13 +1122,22 @@ export class SiteConfigPage {
       }
     };
 
+    this.recheckBtn = null;
     this.secondaryBtn = null;
     this.primaryBtn = null;
 
     if (this.target) {
-      const secBtn = btnRow.createEl('button', {
+      const recheckBtn = btnRow.createEl('button', {
         type: 'button',
         text: t('siteCfgReadTarget'),
+      });
+      recheckBtn.onclick = () => void this.syncWithRemote(true);
+      this.recheckBtn = recheckBtn;
+
+      const secBtn = btnRow.createEl('button', {
+        type: 'button',
+        cls: 'pm-hidden',
+        text: t('siteCfgRevertRemote'),
       });
       secBtn.onclick = () => void this.syncWithRemote(false);
       this.secondaryBtn = secBtn;

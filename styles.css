@@ -1602,11 +1602,12 @@ button.pm-hub-card:not(:disabled):hover .pm-hub-card-icon {
 
 .pm-settings-conn-status,
 .pm-settings-hint {
-  margin: 0 18px 12px;
+  margin: 8px 0 0 0;
   padding: 8px 12px;
   border-radius: 8px;
   font-size: 12px;
   line-height: 1.5;
+  text-align: left;
 }
 
 .pm-settings-conn-status.is-ok {

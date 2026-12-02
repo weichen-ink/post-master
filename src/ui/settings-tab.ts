@@ -13,6 +13,7 @@ import { SiteConfigPage } from './site-config-page';
 import { renderTemplateUpdateSetting } from './template-update-setting';
 
 const WEBSITE_PAGE_ID = 'website';
+const GITHUB_PAGE_ID = 'github';
 const TEMPLATE_NAME = 'post-master-template';
 const AUTHOR_GITHUB = 'https://github.com/weichen-ink';
 const PLUGIN_REPO_URL = 'https://github.com/weichen-ink/post-master';
@@ -60,6 +61,32 @@ export class PostMasterSettingTab extends PluginSettingTab {
     back.focus();
   }
 
+  showGitHubSettings(): void {
+    if (this.app.setting?.openPagePath) {
+      this.app.setting.openPagePath(this.plugin.manifest.id, [GITHUB_PAGE_ID]);
+      return;
+    }
+    this.hide();
+    const { containerEl, plugin } = this;
+    containerEl.empty();
+    containerEl.addClass('pm-settings');
+    const page = containerEl.createDiv({ cls: 'pm-settings-site-page' });
+    const header = page.createDiv({ cls: 'pm-settings-page-header' });
+    const back = header.createEl('button', {
+      cls: 'pm-settings-back',
+      attr: { type: 'button', 'aria-label': plugin.t('backBtn') },
+    });
+    setIcon(back, 'arrow-left');
+    back.onclick = () => {
+      this.display();
+      containerEl.querySelector<HTMLButtonElement>('.pm-settings-gh-entry')?.focus();
+    };
+    settingsHeading(header, plugin.t('setSecGithub'), '🛰️');
+    const content = page.createDiv({ cls: 'pm-settings-site-content' });
+    this.renderGitHubPageContent(content);
+    back.focus();
+  }
+
   display(): void {
     if (typeof super.update === 'function') {
       super.display();
@@ -77,43 +104,31 @@ export class PostMasterSettingTab extends PluginSettingTab {
 
       const [emoji, ...title] = (group.heading ?? '').split(' ');
       const section = settingsSection(containerEl, title.join(' '), emoji);
-      const rows = group.items.map((item) => {
+      group.items.forEach((item) => {
         const setting = new Setting(section).setName(item.name).setDesc(item.desc ?? '');
-        if ('type' in item) this.renderLegacyWebsiteEntry(setting);
-        else item.render(setting);
-        return setting;
+        if ('type' in item) {
+          if (item.id === GITHUB_PAGE_ID) this.renderLegacyGitHubEntry(setting);
+          else this.renderLegacyWebsiteEntry(setting);
+        } else {
+          item.render(setting);
+        }
       });
-
-      if (group.id === 'github') {
-        const [summary, ...details] = rows;
-        this.renderLegacyGithubToggle(summary, details);
-      }
     }
 
     this.refreshLocalSettings();
   }
 
-  private renderLegacyGithubToggle(summary: Setting, details: Setting[]): void {
-    let expanded = !this.plugin.syncEngine.hasGitHubConfig();
-    summary.settingEl.addClass('pm-settings-collapse-toggle');
-    summary.addButton((button) => {
-      button.buttonEl.addClass('pm-settings-site-entry');
+  private renderLegacyGitHubEntry(setting: Setting): void {
+    prependEmoji(setting.nameEl, '🛰️');
+    const open = () => this.showGitHubSettings();
+    this.bindLegacyNavigation(setting, open);
+    setting.addButton((button) => {
+      button.buttonEl.addClass('pm-settings-site-entry', 'pm-settings-gh-entry');
       button.buttonEl.setAttribute('aria-label', this.plugin.t('setSecGithub'));
-      const refresh = () => {
-        button.setIcon(expanded ? 'chevron-up' : 'chevron-down');
-        summary.settingEl.setAttribute('aria-expanded', String(expanded));
-        for (const detail of details) detail.settingEl.classList.toggle('pm-hidden', !expanded);
-      };
-      const toggle = () => {
-        expanded = !expanded;
-        refresh();
-      };
-      this.bindLegacyNavigation(summary, toggle);
-      button.onClick((event) => {
+      button.setIcon('chevron-right').onClick((event) => {
         event.stopPropagation();
-        toggle();
+        open();
       });
-      refresh();
     });
   }
 
@@ -183,12 +198,33 @@ export class PostMasterSettingTab extends PluginSettingTab {
       },
     };
 
+    const hasGitHub = plugin.syncEngine.hasGitHubConfig();
+    const ghDesc = hasGitHub
+      ? `${plugin.settings.githubOwner.trim()}/${plugin.settings.githubRepo.trim()} · ${plugin.settings.githubBranch.trim() || 'main'}（${t(plugin.settings.repoVerified ? 'setGithubConnected' : 'setGithubNotVerified')}）`
+      : t('setGithubUnconfigured');
+
+    const githubPage: SettingDefinitionPage = {
+      type: 'page',
+      id: GITHUB_PAGE_ID,
+      name: t('setSecGithub'),
+      desc: ghDesc,
+      page: () => {
+        const renderGh = (containerEl: HTMLElement) => this.renderGitHubPageContent(containerEl);
+        return new class extends SettingPage {
+          display(): void {
+            this.containerEl.empty();
+            renderGh(this.containerEl.createDiv({ cls: 'pm-settings pm-settings-site-content' }));
+          }
+        }();
+      },
+    };
+
     const groups = [
       group('website', '🌐', 'setSecWebsite', [
         website,
+        githubPage,
         row('🔄', 'templateUpdateTitle', undefined, (setting) => renderTemplateUpdateSetting(setting, plugin)),
       ]),
-      group('github', '🛰️', 'setSecGithub', this.githubSettings(row)),
     ];
 
     if (__POST_MASTER_LOCAL_EXPORT__ && !Platform?.isMobile) {
@@ -423,6 +459,30 @@ export class PostMasterSettingTab extends PluginSettingTab {
       }),
     ];
     return items;
+  }
+
+  private renderGitHubPageContent(containerEl: HTMLElement): void {
+    const { plugin } = this;
+    const t = plugin.t.bind(plugin);
+    const row = (
+      emoji: string,
+      title: TranslationKey,
+      description: TranslationKey | undefined,
+      render: SettingDefinition['render']
+    ): SettingDefinition => ({
+      id: title,
+      name: t(title),
+      desc: description ? t(description).replace('{template}', TEMPLATE_NAME) : undefined,
+      render: (setting) => {
+        prependEmoji(setting.nameEl, emoji);
+        render(setting);
+      },
+    });
+    const section = containerEl.createDiv({ cls: 'pm-settings-section' });
+    for (const item of this.githubSettings(row)) {
+      const setting = new Setting(section).setName(item.name).setDesc(item.desc ?? '');
+      item.render(setting);
+    }
   }
 
   private openWebsitePage(containerEl: HTMLElement): void {
