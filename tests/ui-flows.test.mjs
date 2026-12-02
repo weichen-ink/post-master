@@ -166,11 +166,8 @@ test('Compiled main.js loads on Mobile (zero Node fs/path requires), navigates H
   assert.ok(!settingTab.containerEl.textContent.includes('Address for copied links'));
 });
 
-test('Searchable settings render the existing controls and open the website subpage', async () => {
-  const { PluginClass, obsidianModule } = loadCompiledPlugin({ isMobile: true, language: 'en' });
-  obsidianModule.SettingPage = class {
-    containerEl = new obsidianModule.PluginSettingTab().containerEl;
-  };
+test('Settings tab renders unified File-Master-style sections and opens website and GitHub subpages', async () => {
+  const { PluginClass } = loadCompiledPlugin({ isMobile: true, language: 'en' });
 
   const { vault, metadataCache } = createMockVault();
   const app = {
@@ -178,34 +175,23 @@ test('Searchable settings render the existing controls and open the website subp
     metadataCache,
     workspace: { on() {}, getActiveFile: () => null },
   };
-  const plugin = new PluginClass(app, { id: 'post-master', name: 'Post Master', version: '1.1.0' });
+  const plugin = new PluginClass(app, { id: 'post-master', name: 'Post Master', version: '1.1.4' });
   await plugin.onload();
   const tab = plugin._settingTabs[0];
-  const groups = tab.getSettingDefinitions();
-  assert.ok(groups.every((group) => group.type === 'group' && group.heading));
-  assert.ok(!groups.some((group) => group.id === 'local'));
+  tab.display();
 
-  const publishing = groups.find((group) => group.id === 'publishing');
-  const copy = publishing.items.find((item) => item.id === 'setAutoCopyName');
-  const row = new obsidianModule.Setting(tab.containerEl).setName(copy.name).setDesc(copy.desc);
-  copy.render(row);
-  const input = row.controlEl.querySelector('input');
-  assert.equal(input.checked, true);
-  input.checked = false;
-  await input.onchange();
-  assert.equal(plugin._savedData.autoCopyUrlOnPublish, false);
+  assert.equal(typeof tab.getSettingDefinitions, 'undefined');
+  assert.ok(tab.containerEl.querySelectorAll('.pm-settings-nav-section').length >= 4);
+  assert.ok(tab.containerEl.querySelector('.pm-settings-about-footer'));
+  assert.ok(!tab.containerEl.textContent.includes('Local export'));
 
-  const website = groups.find((group) => group.id === 'website').items[0];
-  assert.equal(website.name, 'Website settings');
-  const page = website.page();
-  page.display();
-  assert.ok(page.containerEl.textContent.includes('Address for copied links'));
-  page.hide();
-
-  let openedPath;
-  app.setting = {
-    openPagePath(tabId, path) { openedPath = [tabId, ...path]; },
-  };
+  const websiteBtn = tab.containerEl.querySelector('button.pm-settings-site-entry');
+  assert.ok(websiteBtn);
   tab.showWebsiteSettings();
-  assert.deepEqual(openedPath, ['post-master', website.id]);
+  assert.ok(tab.containerEl.textContent.includes('Address for copied links'));
+  tab.containerEl.querySelector('button.pm-settings-back').onclick();
+  assert.ok(tab.containerEl.querySelector('.pm-settings-about-footer'));
+
+  tab.showGitHubSettings();
+  assert.ok(tab.containerEl.textContent.includes('GitHub username'));
 });

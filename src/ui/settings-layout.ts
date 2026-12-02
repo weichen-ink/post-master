@@ -1,6 +1,7 @@
 import { Setting } from 'obsidian';
 
-export function prependEmoji(element: HTMLElement, emoji: string): void {
+export function prependEmoji(element: HTMLElement, emoji: string, settingEl?: HTMLElement): void {
+  settingEl?.addClass('pm-settings-has-icon');
   element.prepend(element.createSpan({
     cls: 'pm-settings-emoji',
     text: emoji,
@@ -29,7 +30,7 @@ export function settingRow(
 ): Setting {
   const setting = new Setting(parent).setName(title);
   if (description) setting.setDesc(description);
-  prependEmoji(setting.nameEl, emoji);
+  prependEmoji(setting.nameEl, emoji, setting.settingEl);
   return setting;
 }
 

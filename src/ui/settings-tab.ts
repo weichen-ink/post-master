@@ -36,10 +36,6 @@ export class PostMasterSettingTab extends PluginSettingTab {
   }
 
   showWebsiteSettings(): void {
-    if (this.app.setting?.openPagePath) {
-      this.app.setting.openPagePath(this.plugin.manifest.id, [WEBSITE_PAGE_ID]);
-      return;
-    }
     this.hide();
     const { containerEl, plugin } = this;
     containerEl.empty();
@@ -62,10 +58,6 @@ export class PostMasterSettingTab extends PluginSettingTab {
   }
 
   showGitHubSettings(): void {
-    if (this.app.setting?.openPagePath) {
-      this.app.setting.openPagePath(this.plugin.manifest.id, [GITHUB_PAGE_ID]);
-      return;
-    }
     this.hide();
     const { containerEl, plugin } = this;
     containerEl.empty();
@@ -88,24 +80,21 @@ export class PostMasterSettingTab extends PluginSettingTab {
   }
 
   display(): void {
-    if (typeof super.update === 'function') {
-      super.display();
-      return;
-    }
-
     this.hide();
     const { containerEl } = this;
     containerEl.empty();
-    for (const group of this.getSettingDefinitions()) {
+    containerEl.addClass('pm-settings');
+    for (const group of this.buildSettingGroups()) {
       if (group.id === 'about') {
         this.renderAbout(containerEl, true);
         continue;
       }
 
-      const [emoji, ...title] = (group.heading ?? '').split(' ');
+      const [emoji, ...title] = (group.heading ?? '').split(/[\s\u2002]+/);
       const section = settingsSection(containerEl, title.join(' '), emoji);
       group.items.forEach((item) => {
-        const setting = new Setting(section).setName(item.name).setDesc(item.desc ?? '');
+        const cleanName = item.name.replace(/^(?:⚙️|🛰️)[\s\u2002]+/, '');
+        const setting = new Setting(section).setName(cleanName).setDesc(item.desc ?? '');
         if ('type' in item) {
           if (item.id === GITHUB_PAGE_ID) this.renderLegacyGitHubEntry(setting);
           else this.renderLegacyWebsiteEntry(setting);
@@ -119,7 +108,7 @@ export class PostMasterSettingTab extends PluginSettingTab {
   }
 
   private renderLegacyGitHubEntry(setting: Setting): void {
-    prependEmoji(setting.nameEl, '🛰️');
+    prependEmoji(setting.nameEl, '🛰️', setting.settingEl);
     const open = () => this.showGitHubSettings();
     this.bindLegacyNavigation(setting, open);
     setting.addButton((button) => {
@@ -145,7 +134,7 @@ export class PostMasterSettingTab extends PluginSettingTab {
   }
 
   private renderLegacyWebsiteEntry(setting: Setting): void {
-    prependEmoji(setting.nameEl, '⚙️');
+    prependEmoji(setting.nameEl, '⚙️', setting.settingEl);
     const open = () => this.showWebsiteSettings();
     this.bindLegacyNavigation(setting, open);
     setting.addButton((button) => {
@@ -158,12 +147,12 @@ export class PostMasterSettingTab extends PluginSettingTab {
     });
   }
 
-  getSettingDefinitions(): SettingDefinitionGroup[] {
+  private buildSettingGroups(): SettingDefinitionGroup[] {
     const { plugin } = this;
     const t = plugin.t.bind(plugin);
     const group = (
       id: string, emoji: string, title: TranslationKey, items: SettingDefinitionGroup['items'],
-    ): SettingDefinitionGroup => ({ type: 'group', id, heading: `${emoji} ${t(title)}`, items });
+    ): SettingDefinitionGroup => ({ type: 'group', id, heading: `${emoji}\u2002${t(title)}`, items });
     const row = (
       emoji: string, title: TranslationKey, description: TranslationKey | undefined,
       render: SettingDefinition['render'],
@@ -172,7 +161,7 @@ export class PostMasterSettingTab extends PluginSettingTab {
       name: t(title),
       desc: description ? t(description).replace('{template}', TEMPLATE_NAME) : undefined,
       render: (setting) => {
-        prependEmoji(setting.nameEl, emoji);
+        prependEmoji(setting.nameEl, emoji, setting.settingEl);
         render(setting);
       },
     });
@@ -180,7 +169,7 @@ export class PostMasterSettingTab extends PluginSettingTab {
     const website: SettingDefinitionPage = {
       type: 'page',
       id: WEBSITE_PAGE_ID,
-      name: t('siteCfgTitle'),
+      name: `⚙️\u2002${t('siteCfgTitle')}`,
       desc: t('setOpenSiteCfgRowDesc'),
       page: () => {
         const openPage = (containerEl: HTMLElement) => this.openWebsitePage(containerEl);
@@ -206,7 +195,7 @@ export class PostMasterSettingTab extends PluginSettingTab {
     const githubPage: SettingDefinitionPage = {
       type: 'page',
       id: GITHUB_PAGE_ID,
-      name: t('setSecGithub'),
+      name: `🛰️\u2002${t('setSecGithub')}`,
       desc: ghDesc,
       page: () => {
         const renderGh = (containerEl: HTMLElement) => this.renderGitHubPageContent(containerEl);
@@ -313,8 +302,7 @@ export class PostMasterSettingTab extends PluginSettingTab {
               plugin.settings.language = value as LanguageSetting;
               await plugin.saveSettings();
               plugin.onLanguageChanged();
-              if (this.update) this.update();
-              else this.display();
+              this.display();
             }));
         }),
         row('📌', 'setRibbonName', 'setRibbonDesc', (setting) => {
@@ -330,6 +318,7 @@ export class PostMasterSettingTab extends PluginSettingTab {
         searchable: false,
         render: (setting) => {
           setting.settingEl.addClass('pm-settings-about-row');
+          setting.settingEl.parentElement?.addClass('pm-settings-about-host');
           setting.infoEl.remove();
           this.renderAbout(setting.controlEl, false);
         },
@@ -339,10 +328,6 @@ export class PostMasterSettingTab extends PluginSettingTab {
   }
 
   private refreshLocalSettings(): void {
-    if (this.refreshDomState) {
-      this.refreshDomState();
-      return;
-    }
     for (const row of this.containerEl.querySelectorAll('.pm-settings-local-detail')) {
       row.classList.toggle('pm-hidden', !this.plugin.settings.enableLocalExport);
     }
@@ -474,7 +459,7 @@ export class PostMasterSettingTab extends PluginSettingTab {
       name: t(title),
       desc: description ? t(description).replace('{template}', TEMPLATE_NAME) : undefined,
       render: (setting) => {
-        prependEmoji(setting.nameEl, emoji);
+        prependEmoji(setting.nameEl, emoji, setting.settingEl);
         render(setting);
       },
     });

@@ -1323,10 +1323,11 @@ button.pm-hub-card:not(:disabled):hover .pm-hub-card-icon {
 }
 
 .pm-settings-heading-row .setting-item-name,
-.pm-settings-section .setting-item-name {
+.pm-settings-section .setting-item-name,
+.pm-settings .pm-settings-has-icon .setting-item-name {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
 }
 
 .pm-settings-emoji {
@@ -1334,7 +1335,17 @@ button.pm-hub-card:not(:disabled):hover .pm-hub-card-icon {
   flex: 0 0 18px;
   align-items: center;
   justify-content: center;
-  margin-inline-end: 2px;
+}
+
+.pm-settings .pm-settings-has-icon .setting-item-description {
+  padding-left: 24px;
+}
+
+.pm-settings-about-host {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  box-shadow: none;
 }
 
 .pm-settings-page-header {
@@ -1629,8 +1640,8 @@ button.pm-hub-card:not(:disabled):hover .pm-hub-card-icon {
 .pm-settings-about-footer {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding: 18px 20px;
+  gap: 12px;
+  padding: 18px;
   border-radius: 12px;
   border: 1px solid color-mix(in srgb, var(--background-modifier-border) 60%, transparent);
   background: color-mix(in srgb, var(--background-secondary) 55%, transparent);
@@ -1652,10 +1663,10 @@ button.pm-hub-card:not(:disabled):hover .pm-hub-card-icon {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 15px;
-  font-weight: 600;
+  font-size: var(--font-ui-small);
+  font-weight: 500;
   line-height: 1.4;
-  color: var(--text-normal);
+  color: var(--text-muted);
 }
 
 .pm-settings-about-sparkle {
@@ -1665,8 +1676,9 @@ button.pm-hub-card:not(:disabled):hover .pm-hub-card-icon {
 
 .pm-settings-about-desc {
   color: var(--text-muted);
-  font-size: var(--font-ui-small);
+  font-size: var(--font-ui-smaller);
   line-height: 1.6;
+  max-width: 65ch;
   text-align: left;
   margin: 0;
 }
