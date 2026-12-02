@@ -22,7 +22,8 @@
 - **🛡️ Opt-In Publishing**: Publishes only notes marked `share: true` in frontmatter, automatically routing them by `type` and bundling only referenced attachments.
 - **⚡ Single-Note & Batch Sync**: Ship the active note in one click (with a quick prompt to enable sharing), or run a full vault diff to batch-sync updates and prune removed files.
 - **🧩 Visual Layout Blocks**: Built-in editor context menu and block inserter for 8 layout components—columns, collapsible panels, media-with-text, galleries, card grids, bookmark cards, buttons, and YouTube/Bilibili embeds.
-- **⚙️ Live Website Settings Sync**: Manage your site title, navigation, social links, comments, and footer inside Obsidian. Opening Website Settings checks your remote repo, highlights field-level diffs, and pushes updates cleanly.
+- **⚙️ Live Website Settings Sync**: Manage your site title, navigation, social links, comments, visitor analytics, image watermarking, and footer inside Obsidian. Opening Website Settings checks your remote repo, highlights field-level diffs, and pushes updates cleanly.
+- **💬 Comments, Analytics & Watermarking**: Built-in Artalk comments (with independent toggles for article view counts and footer site visits), visitor analytics (Google Analytics GA4, Umami, Cloudflare Web Analytics—just enter your ID/token), and automatic image watermarking without touching code.
 - **📱 Desktop & Mobile Ready**: Syncs over the GitHub REST API (no local Git required), stores tokens in Obsidian’s native SecretStorage keychain, and supports local folder export on desktop for quick testing.
 
 ### Vault and Clipboard Access

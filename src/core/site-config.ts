@@ -7,10 +7,7 @@ function asRecord(value: unknown): Record<string, unknown> | undefined {
     : undefined;
 }
 
-const defaults = {
-  ...DEFAULT_SITE_CONFIG,
-  footer: { ...DEFAULT_SITE_CONFIG.footer, copyrightHolder: '', copyrightHolderZh: '' },
-};
+const defaults: SiteConfigData = DEFAULT_SITE_CONFIG;
 
 const listItems: Record<string, Record<string, unknown>> = {
   'navigation.header': { href: '', label: '', exact: false },
@@ -57,7 +54,6 @@ export function normalizeSiteConfig(raw: unknown, fallback: SiteConfigData = def
 
   const record = asRecord(raw);
   const config = normalize(raw, defaults, fallback) as SiteConfigData;
-  if (record?.authorZh === undefined && typeof record?.author === 'string') config.authorZh = '';
   if (config.language !== 'en' && config.language !== 'zh') {
     config.language = fallback.language ?? 'zh';
     repaired = true;
@@ -118,13 +114,13 @@ export type SiteConfigDiffField =
   | 'language'
   | 'description'
   | 'author'
-  | 'authorZh'
   | 'content.heroPost'
   | 'content.homeDefaultView'
   | 'navigation.header'
   | 'social'
   | 'entries'
   | 'integrations.comments'
+  | 'integrations.analytics'
   | 'watermark'
   | 'footer';
 
@@ -141,7 +137,6 @@ export function diffSiteConfigs(local: SiteConfigData, remote: SiteConfigData): 
   if ((local.language ?? 'zh') !== (remote.language ?? 'zh')) diffs.push('language');
   if ((local.description ?? '') !== (remote.description ?? '')) diffs.push('description');
   if ((local.author ?? '') !== (remote.author ?? '')) diffs.push('author');
-  if ((local.authorZh ?? '') !== (remote.authorZh ?? '')) diffs.push('authorZh');
   if ((local.content?.heroPost ?? '') !== (remote.content?.heroPost ?? '')) diffs.push('content.heroPost');
   if ((local.content?.homeDefaultView ?? 'latest') !== (remote.content?.homeDefaultView ?? 'latest')) {
     diffs.push('content.homeDefaultView');
@@ -173,11 +168,23 @@ export function diffSiteConfigs(local: SiteConfigData, remote: SiteConfigData): 
   if (!same(normEntries(local), normEntries(remote))) diffs.push('entries');
 
   const normComments = (cfg: SiteConfigData) => ({
+    provider: cfg.integrations?.comments?.provider ?? 'artalk',
     enabled: Boolean(cfg.integrations?.comments?.enabled),
     server: cfg.integrations?.comments?.server ?? '',
     site: cfg.integrations?.comments?.site ?? '',
+    showPageViews: cfg.integrations?.comments?.showPageViews !== false,
+    showSiteViews: cfg.integrations?.comments?.showSiteViews !== false,
   });
   if (!same(normComments(local), normComments(remote))) diffs.push('integrations.comments');
+
+  const normAnalytics = (cfg: SiteConfigData) => ({
+    provider: cfg.integrations?.analytics?.provider ?? 'off',
+    gaId: cfg.integrations?.analytics?.gaId ?? '',
+    umamiWebsiteId: cfg.integrations?.analytics?.umamiWebsiteId ?? '',
+    umamiScriptUrl: cfg.integrations?.analytics?.umamiScriptUrl ?? '',
+    cloudflareToken: cfg.integrations?.analytics?.cloudflareToken ?? '',
+  });
+  if (!same(normAnalytics(local), normAnalytics(remote))) diffs.push('integrations.analytics');
 
   const normWatermark = (cfg: SiteConfigData) => ({
     enabled: Boolean(cfg.watermark?.enabled),
@@ -198,8 +205,8 @@ export function diffSiteConfigs(local: SiteConfigData, remote: SiteConfigData): 
 
   const normFooter = (cfg: SiteConfigData) => ({
     startYear: cfg.footer?.startYear ?? 0,
-    copyrightHolder: cfg.footer?.copyrightHolder ?? '',
-    copyrightHolderZh: cfg.footer?.copyrightHolderZh ?? '',
+    hostingName: cfg.footer?.hosting?.name ?? '',
+    hostingUrl: cfg.footer?.hosting?.url ?? '',
     icpBeian: cfg.footer?.icpBeian ?? '',
     policeBeian: cfg.footer?.policeBeian ?? '',
     customHtml: cfg.footer?.customHtml ?? '',

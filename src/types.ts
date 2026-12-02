@@ -146,7 +146,6 @@ export interface SiteConfigData {
   title: string;
   description: string;
   author: string;
-  authorZh?: string;
   language?: 'zh' | 'en';
   branding: {
     avatar: string;
@@ -168,8 +167,6 @@ export interface SiteConfigData {
   };
   footer: {
     startYear: number;
-    copyrightHolder?: string;
-    copyrightHolderZh?: string;
     hosting: { name: string; url: string };
     icpBeian: string;
     policeBeian: string;
@@ -181,6 +178,15 @@ export interface SiteConfigData {
       enabled: boolean;
       server: string;
       site: string;
+      showPageViews?: boolean;
+      showSiteViews?: boolean;
+    };
+    analytics?: {
+      provider?: 'off' | 'ga' | 'umami' | 'cloudflare';
+      gaId: string;
+      umamiWebsiteId: string;
+      umamiScriptUrl: string;
+      cloudflareToken: string;
     };
   };
   watermark?: {

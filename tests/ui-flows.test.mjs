@@ -153,17 +153,18 @@ test('Compiled main.js loads on Mobile (zero Node fs/path requires), navigates H
   plugin.settings.language = 'en';
   settingTab.display();
   assert.ok(settingTab.containerEl.textContent.includes('GitHub connection'));
-  assert.ok(!settingTab.containerEl.textContent.includes('Address for copied links'));
+  assert.ok(!settingTab.containerEl.textContent.includes('Website address'));
   assert.equal(settingTab.containerEl.querySelector('.pm-settings-about-grid').children.length, 6);
   const websiteRow = settingTab.containerEl.querySelector('.pm-settings-nav-item');
   assert.ok(websiteRow);
   const websiteEntry = settingTab.containerEl.querySelector('button.pm-settings-site-entry');
   assert.equal(websiteEntry.getAttribute('aria-label'), 'Website settings');
   websiteRow.onclick();
-  assert.ok(settingTab.containerEl.textContent.includes('Address for copied links'));
+  assert.ok(settingTab.containerEl.textContent.includes('Website address'));
+  assert.ok(!settingTab.containerEl.textContent.includes('Address for copied links'));
   assert.ok(settingTab.containerEl.textContent.includes('Website language'));
   settingTab.containerEl.querySelector('button.pm-settings-back').onclick();
-  assert.ok(!settingTab.containerEl.textContent.includes('Address for copied links'));
+  assert.ok(!settingTab.containerEl.textContent.includes('Website address'));
 });
 
 test('Settings tab renders unified File-Master-style sections and opens website and GitHub subpages', async () => {
@@ -188,7 +189,7 @@ test('Settings tab renders unified File-Master-style sections and opens website 
   const websiteBtn = tab.containerEl.querySelector('button.pm-settings-site-entry');
   assert.ok(websiteBtn);
   tab.showWebsiteSettings();
-  assert.ok(tab.containerEl.textContent.includes('Address for copied links'));
+  assert.ok(tab.containerEl.textContent.includes('Website address'));
   tab.containerEl.querySelector('button.pm-settings-back').onclick();
   assert.ok(tab.containerEl.querySelector('.pm-settings-about-footer'));
 

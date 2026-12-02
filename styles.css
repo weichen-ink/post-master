@@ -1290,8 +1290,38 @@ button.pm-hub-card:not(:disabled):hover .pm-hub-card-icon {
   align-items: center;
 }
 
+.pm-inline-grid-row.is-two {
+  grid-template-columns: 1fr 1.4fr;
+}
+
 .pm-inline-grid-row.is-three {
   grid-template-columns: 0.8fr 1fr 1.4fr auto;
+}
+
+.pm-icon-del-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.pm-icon-del-btn:hover {
+  background: color-mix(in srgb, var(--color-red, #ef4444) 12%, transparent);
+  color: var(--text-error, #dc2626);
+}
+
+.pm-icon-del-btn svg {
+  width: 14px;
+  height: 14px;
 }
 
 .pm-subcard-row {
@@ -1387,14 +1417,51 @@ button.pm-hub-card:not(:disabled):hover .pm-hub-card-icon {
   padding-bottom: 16px;
 }
 
-.pm-settings-list-actions {
-  display: flex;
-  justify-content: flex-end;
+.pm-settings-dynamic-list {
   padding: 14px 18px;
 }
 
-.pm-settings-dynamic-list:not(:empty) {
-  padding: 0 18px 14px;
+.pm-settings-dynamic-list:empty {
+  display: none;
+}
+
+.pm-settings .pm-settings-section > button.pm-settings-list-add-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  height: 42px;
+  padding: 0 18px;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.pm-settings .pm-settings-dynamic-list:not(:empty) + button.pm-settings-list-add-row {
+  border-top: 1px solid var(--background-modifier-border);
+}
+
+.pm-settings .pm-settings-section > button.pm-settings-list-add-row:hover {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+.pm-settings-list-add-icon {
+  display: inline-flex;
+  align-items: center;
+}
+
+.pm-settings-list-add-icon svg {
+  width: 14px;
+  height: 14px;
 }
 
 .pm-settings-html {

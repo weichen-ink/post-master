@@ -1,4 +1,4 @@
-import { Notice, TFile } from 'obsidian';
+import { Notice, TFile, setIcon } from 'obsidian';
 import {
   diffSiteConfigs,
   mergeSiteConfigDraft,
@@ -22,14 +22,14 @@ const DIFF_FIELD_LABELS: Record<SiteConfigDiffField, TranslationKey> = {
   language: 'siteCfgLanguage',
   description: 'siteCfgDescription',
   author: 'siteCfgAuthor',
-  authorZh: 'siteCfgAuthorZh',
   'content.heroPost': 'siteCfgHeroPost',
   'content.homeDefaultView': 'siteCfgHomeView',
   'navigation.header': 'siteCfgSecNav',
   social: 'siteCfgSecSocial',
   entries: 'siteCfgSecEntries',
-  'integrations.comments': 'siteCfgDiffComments',
-  watermark: 'siteCfgDiffWatermark',
+  'integrations.comments': 'siteCfgSecComments',
+  'integrations.analytics': 'siteCfgSecAnalytics',
+  watermark: 'siteCfgSecWatermark',
   footer: 'siteCfgSecFooter',
 };
 
@@ -482,6 +482,30 @@ export class SiteConfigPage {
     this.fieldsEl = scrollWrap;
 
     const section = (key: TranslationKey, emoji: string) => settingsSection(scrollWrap, t(key), emoji);
+    const createListAddRow = (parent: HTMLElement, key: TranslationKey, onClick: () => void) => {
+      const btn = parent.createEl('button', {
+        cls: 'pm-settings-list-add-row',
+        attr: { type: 'button' },
+      });
+      const iconEl = btn.createSpan({ cls: 'pm-settings-list-add-icon' });
+      setIcon(iconEl, 'plus');
+      btn.createSpan({ text: t(key) });
+      btn.onclick = onClick;
+      return btn;
+    };
+    const createDeleteIconBtn = (parent: HTMLElement, onClick: () => void) => {
+      const btn = parent.createEl('button', {
+        cls: 'pm-icon-del-btn',
+        attr: {
+          type: 'button',
+          'aria-label': t('siteCfgRemoveItem'),
+          title: t('siteCfgRemoveItem'),
+        },
+      });
+      setIcon(btn, 'x');
+      btn.onclick = onClick;
+      return btn;
+    };
     const row = (parent: HTMLElement, emoji: string, name: TranslationKey, description?: TranslationKey) =>
       settingRow(parent, emoji, t(name), description ? t(description) : undefined);
 
@@ -583,29 +607,8 @@ export class SiteConfigPage {
       cfg.author = v.trim();
       this.onLocalChange();
     });
-    createField(basicBox, '✍️', 'siteCfgAuthorZh', cfg.authorZh ?? '', (v) => {
-      cfg.authorZh = v.trim();
-      this.onLocalChange();
-    });
 
-    // 2. Local Link Preview Override (Obsidian-only setting)
-    const links = section('siteCfgSecLinks', '🔗');
-    createField(
-      links,
-      '📋',
-      'setSiteUrlName',
-      this.plugin.settings.siteUrlOverride,
-      (value) => {
-        this.plugin.settings.siteUrlOverride = value.trim();
-        void this.plugin.saveSettings().catch(() => {
-          new Notice(t('siteCfgSaveError'));
-        });
-      },
-      'https://blog.example.com',
-      'setSiteUrlDesc'
-    );
-
-    // 3. Home Page
+    // 2. Home Page
     const home = section('siteCfgSecHome', '🏠');
     createField(
       home,
@@ -630,9 +633,8 @@ export class SiteConfigPage {
         })
     );
 
-    // 4. Header Navigation
+    // 3. Header Navigation
     const navBox = section('siteCfgSecNav', '🧭');
-    const navHeader = navBox.createDiv({ cls: 'pm-settings-list-actions' });
     const navListEl = navBox.createDiv({ cls: 'pm-dynamic-list pm-settings-dynamic-list' });
 
     const renderNavRows = () => {
@@ -663,34 +665,22 @@ export class SiteConfigPage {
           this.onLocalChange();
         };
 
-        const delBtn = itemRow.createEl('button', {
-          cls: 'pm-mini-btn',
-          text: t('siteCfgRemoveItem'),
-          attr: { type: 'button' },
-        });
-        delBtn.onclick = () => {
+        createDeleteIconBtn(itemRow, () => {
           cfg.navigation.header.splice(idx, 1);
           renderNavRows();
           this.onLocalChange();
-        };
+        });
       });
     };
     renderNavRows();
-
-    const addNavBtn = navHeader.createEl('button', {
-      cls: 'pm-mini-btn',
-      text: t('siteCfgNavAdd'),
-      attr: { type: 'button' },
-    });
-    addNavBtn.onclick = () => {
-      cfg.navigation.header.push({ label: '', href: '/' });
+    createListAddRow(navBox, 'siteCfgNavAdd', () => {
+      cfg.navigation.header.push({ label: '', href: '' });
       renderNavRows();
       this.onLocalChange();
-    };
+    });
 
-    // 5. Social Links
+    // 4. Social Links
     const socialBox = section('siteCfgSecSocial', '🔗');
-    const socialHeader = socialBox.createDiv({ cls: 'pm-settings-list-actions' });
     const socialListEl = socialBox.createDiv({ cls: 'pm-dynamic-list pm-settings-dynamic-list' });
 
     const renderSocialRows = () => {
@@ -733,35 +723,22 @@ export class SiteConfigPage {
           this.onLocalChange();
         };
 
-        const delBtn = itemRow.createEl('button', {
-          cls: 'pm-mini-btn',
-          text: t('siteCfgRemoveItem'),
-          attr: { type: 'button' },
-        });
-        delBtn.onclick = () => {
+        createDeleteIconBtn(itemRow, () => {
           cfg.social.splice(idx, 1);
           renderSocialRows();
           this.onLocalChange();
-        };
+        });
       });
     };
     renderSocialRows();
+    createListAddRow(socialBox, 'siteCfgSocialAdd', () => {
+      cfg.social.push({ id: '', name: '', href: '' });
+      renderSocialRows();
+      this.onLocalChange();
+    });
 
-    socialHeader
-      .createEl('button', {
-        cls: 'pm-mini-btn',
-        text: t('siteCfgSocialAdd'),
-        attr: { type: 'button' },
-      })
-      .onclick = () => {
-        cfg.social.push({ id: 'github', name: 'GitHub', href: 'https://' });
-        renderSocialRows();
-        this.onLocalChange();
-      };
-
-    // 6. Featured Entries
+    // 5. Featured Entries
     const entryBox = section('siteCfgSecEntries', '✨');
-    const entryHeader = entryBox.createDiv({ cls: 'pm-settings-list-actions' });
     const entryListEl = entryBox.createDiv({ cls: 'pm-dynamic-list pm-settings-dynamic-list' });
 
     const renderEntryRows = () => {
@@ -793,18 +770,13 @@ export class SiteConfigPage {
           this.onLocalChange();
         };
 
-        const delBtn = top.createEl('button', {
-          cls: 'pm-mini-btn',
-          text: t('siteCfgRemoveItem'),
-          attr: { type: 'button' },
-        });
-        delBtn.onclick = () => {
+        createDeleteIconBtn(top, () => {
           cfg.entries.splice(idx, 1);
           renderEntryRows();
           this.onLocalChange();
-        };
+        });
 
-        const bottom = cardWrap.createDiv({ cls: 'pm-inline-grid-row' });
+        const bottom = cardWrap.createDiv({ cls: 'pm-inline-grid-row is-two' });
         const descInput = bottom.createEl('input', {
           type: 'text',
           cls: 'pm-form-input',
@@ -831,30 +803,45 @@ export class SiteConfigPage {
       });
     };
     renderEntryRows();
+    createListAddRow(entryBox, 'siteCfgEntryAdd', () => {
+      cfg.entries.push({ label: '', title: '', description: '', href: '' });
+      renderEntryRows();
+      this.onLocalChange();
+    });
 
-    entryHeader
-      .createEl('button', {
-        cls: 'pm-mini-btn',
-        text: t('siteCfgEntryAdd'),
-        attr: { type: 'button' },
-      })
-      .onclick = () => {
-        cfg.entries.push({ label: 'GUIDE', title: '', description: '', href: '/' });
-        renderEntryRows();
-        this.onLocalChange();
-      };
-
-    // 7. Comments & Watermark
-    const integrations = section('siteCfgSecIntegrations', '💬');
+    // 7. Comments
+    const commentsBox = section('siteCfgSecComments', '💬');
     const comments = cfg.integrations.comments;
-    row(integrations, '💬', 'siteCfgArtalkEnable').addToggle((toggle) =>
-      toggle.setValue(comments.enabled).onChange((value) => {
-        comments.enabled = value;
-        this.onLocalChange();
-      })
+    let artalkDetailsEl: HTMLElement | null = null;
+    const syncCommentsGroup = () => {
+      const showArtalk = comments.enabled && (comments.provider || 'artalk') === 'artalk';
+      if (artalkDetailsEl) {
+        if (showArtalk) artalkDetailsEl.removeClass('pm-hidden');
+        else artalkDetailsEl.addClass('pm-hidden');
+      }
+    };
+
+    const currentProvider = comments.enabled ? (comments.provider || 'artalk') : 'off';
+    row(commentsBox, '💬', 'siteCfgCommentsProvider').addDropdown((select) =>
+      select
+        .addOption('off', t('siteCfgCommentsOff'))
+        .addOption('artalk', 'Artalk')
+        .setValue(currentProvider === 'artalk' ? 'artalk' : 'off')
+        .onChange((value) => {
+          if (value === 'off') {
+            comments.enabled = false;
+          } else {
+            comments.enabled = true;
+            comments.provider = 'artalk';
+          }
+          syncCommentsGroup();
+          this.onLocalChange();
+        })
     );
+
+    artalkDetailsEl = commentsBox.createDiv({ cls: 'pm-settings-subrows' });
     createField(
-      integrations,
+      artalkDetailsEl,
       '🔗',
       'siteCfgArtalkServer',
       comments.server,
@@ -864,11 +851,139 @@ export class SiteConfigPage {
       },
       'https://artalk.example.com'
     );
-    createField(integrations, '🏷️', 'siteCfgArtalkSite', comments.site, (v) => {
+    createField(artalkDetailsEl, '🏷️', 'siteCfgArtalkSite', comments.site, (v) => {
       comments.site = v.trim();
       this.onLocalChange();
     });
+    row(artalkDetailsEl, '👁️', 'siteCfgArtalkPageViews', 'siteCfgArtalkPageViewsDesc').addToggle((toggle) =>
+      toggle.setValue(comments.showPageViews !== false).onChange((value) => {
+        comments.showPageViews = value;
+        this.onLocalChange();
+      })
+    );
+    row(artalkDetailsEl, '📈', 'siteCfgArtalkSiteViews', 'siteCfgArtalkSiteViewsDesc').addToggle((toggle) =>
+      toggle.setValue(comments.showSiteViews !== false).onChange((value) => {
+        comments.showSiteViews = value;
+        this.onLocalChange();
+      })
+    );
+    syncCommentsGroup();
 
+    // 8. Visitor Analytics
+    const analyticsBox = section('siteCfgSecAnalytics', '📊');
+    const analytics = (cfg.integrations.analytics ??= {
+      provider: 'off',
+      gaId: '',
+      umamiWebsiteId: '',
+      umamiScriptUrl: '',
+      cloudflareToken: '',
+    });
+    const resolvedProvider: 'off' | 'ga' | 'umami' | 'cloudflare' =
+      analytics.provider === 'ga' ||
+      analytics.provider === 'umami' ||
+      analytics.provider === 'cloudflare' ||
+      analytics.provider === 'off'
+        ? analytics.provider
+        : analytics.gaId
+          ? 'ga'
+          : analytics.umamiWebsiteId
+            ? 'umami'
+            : analytics.cloudflareToken
+              ? 'cloudflare'
+              : 'off';
+    analytics.provider = resolvedProvider;
+
+    let gaGroupEl: HTMLElement | null = null;
+    let umamiGroupEl: HTMLElement | null = null;
+    let cfGroupEl: HTMLElement | null = null;
+    const syncAnalyticsGroups = () => {
+      const p = analytics.provider ?? 'off';
+      if (gaGroupEl) {
+        if (p === 'ga') gaGroupEl.removeClass('pm-hidden');
+        else gaGroupEl.addClass('pm-hidden');
+      }
+      if (umamiGroupEl) {
+        if (p === 'umami') umamiGroupEl.removeClass('pm-hidden');
+        else umamiGroupEl.addClass('pm-hidden');
+      }
+      if (cfGroupEl) {
+        if (p === 'cloudflare') cfGroupEl.removeClass('pm-hidden');
+        else cfGroupEl.addClass('pm-hidden');
+      }
+    };
+
+    row(analyticsBox, '📊', 'siteCfgAnalyticsProvider').addDropdown((select) =>
+      select
+        .addOption('off', t('siteCfgAnalyticsOff'))
+        .addOption('ga', 'Google Analytics (GA4)')
+        .addOption('umami', 'Umami')
+        .addOption('cloudflare', 'Cloudflare Web Analytics')
+        .setValue(resolvedProvider)
+        .onChange((value) => {
+          analytics.provider =
+            value === 'ga' || value === 'umami' || value === 'cloudflare' ? value : 'off';
+          syncAnalyticsGroups();
+          this.onLocalChange();
+        })
+    );
+
+    gaGroupEl = analyticsBox.createDiv({ cls: 'pm-settings-subrows' });
+    createField(
+      gaGroupEl,
+      '📈',
+      'siteCfgAnalyticsGaId',
+      analytics.gaId ?? '',
+      (v) => {
+        analytics.gaId = v.trim();
+        this.onLocalChange();
+      },
+      'G-XXXXXXXXXX',
+      'siteCfgAnalyticsGaIdDesc'
+    );
+
+    umamiGroupEl = analyticsBox.createDiv({ cls: 'pm-settings-subrows' });
+    createField(
+      umamiGroupEl,
+      '🆔',
+      'siteCfgAnalyticsUmamiId',
+      analytics.umamiWebsiteId ?? '',
+      (v) => {
+        analytics.umamiWebsiteId = v.trim();
+        this.onLocalChange();
+      },
+      'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx',
+      'siteCfgAnalyticsUmamiIdDesc'
+    );
+    createField(
+      umamiGroupEl,
+      '🔗',
+      'siteCfgAnalyticsUmamiUrl',
+      analytics.umamiScriptUrl ?? '',
+      (v) => {
+        analytics.umamiScriptUrl = v.trim();
+        this.onLocalChange();
+      },
+      'https://cloud.umami.is/script.js',
+      'siteCfgAnalyticsUmamiUrlDesc'
+    );
+
+    cfGroupEl = analyticsBox.createDiv({ cls: 'pm-settings-subrows' });
+    createField(
+      cfGroupEl,
+      '☁️',
+      'siteCfgAnalyticsCfToken',
+      analytics.cloudflareToken ?? '',
+      (v) => {
+        analytics.cloudflareToken = v.trim();
+        this.onLocalChange();
+      },
+      '',
+      'siteCfgAnalyticsCfTokenDesc'
+    );
+    syncAnalyticsGroups();
+
+    // 9. Image Watermark
+    const watermarkBox = section('siteCfgSecWatermark', '💧');
     const watermark = (cfg.watermark ??= {
       enabled: false,
       type: 'text',
@@ -923,7 +1038,7 @@ export class SiteConfigPage {
       }
     };
 
-    row(integrations, '🖼️', 'siteCfgWatermarkEnable').addToggle((toggle) =>
+    row(watermarkBox, '🖼️', 'siteCfgWatermarkEnable').addToggle((toggle) =>
       toggle.setValue(watermark.enabled).onChange((value) => {
         watermark.enabled = value;
         syncWatermarkGroups();
@@ -931,7 +1046,7 @@ export class SiteConfigPage {
       })
     );
 
-    wmDetailsEl = integrations.createDiv({ cls: 'pm-settings-subrows' });
+    wmDetailsEl = watermarkBox.createDiv({ cls: 'pm-settings-subrows' });
 
     row(wmDetailsEl, '🧩', 'siteCfgWatermarkType').addDropdown((select) =>
       select
@@ -1046,8 +1161,9 @@ export class SiteConfigPage {
 
     syncWatermarkGroups();
 
-    // 8. Footer & Copyright
+    // 10. Footer
     const footer = section('siteCfgSecFooter', '🏷️');
+    const hosting = (cfg.footer.hosting ??= { name: '', url: '' });
     createField(
       footer,
       '📅',
@@ -1060,27 +1176,26 @@ export class SiteConfigPage {
     );
     createField(
       footer,
-      '✍️',
-      'siteCfgCopyright',
-      cfg.footer.copyrightHolder ?? '',
+      '☁️',
+      'siteCfgHostingName',
+      hosting.name ?? '',
       (value) => {
-        cfg.footer.copyrightHolder = value.trim();
+        hosting.name = value.trim();
         this.onLocalChange();
       },
-      '',
-      'siteCfgCopyrightPlaceholder'
+      'Cloudflare Pages',
+      'siteCfgHostingNameDesc'
     );
     createField(
       footer,
-      '✍️',
-      'siteCfgCopyrightZh',
-      cfg.footer.copyrightHolderZh ?? '',
+      '🔗',
+      'siteCfgHostingUrl',
+      hosting.url ?? '',
       (value) => {
-        cfg.footer.copyrightHolderZh = value.trim();
+        hosting.url = value.trim();
         this.onLocalChange();
       },
-      '',
-      'siteCfgCopyrightPlaceholder'
+      'https://pages.cloudflare.com'
     );
     createField(footer, '📋', 'siteCfgIcp', cfg.footer.icpBeian, (v) => {
       cfg.footer.icpBeian = v.trim();

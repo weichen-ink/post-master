@@ -67,7 +67,6 @@ export const DEFAULT_SITE_CONFIG: SiteConfigData = {
   title: 'Post Master',
   description: '基于 Obsidian 写作的数字花园与个人博客。',
   author: 'Weichen',
-  authorZh: '微尘',
   language: 'zh',
   branding: {
     avatar: '/src/assets/avatar.jpg',
@@ -109,6 +108,15 @@ export const DEFAULT_SITE_CONFIG: SiteConfigData = {
       enabled: false,
       server: '',
       site: '',
+      showPageViews: true,
+      showSiteViews: true,
+    },
+    analytics: {
+      provider: 'off',
+      gaId: '',
+      umamiWebsiteId: '',
+      umamiScriptUrl: '',
+      cloudflareToken: '',
     },
   },
   watermark: {
