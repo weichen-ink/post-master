@@ -681,10 +681,10 @@ export class SiteConfigPage {
     const renderNavRows = () => {
       navListEl.empty();
       cfg.navigation.header.forEach((item, idx) => {
-        const itemRow = navListEl.createDiv({ cls: 'pm-inline-grid-row' });
+        const itemRow = navListEl.createDiv({ cls: 'pm-inline-grid-row pm-nav-link-row' });
         const labelInput = itemRow.createEl('input', {
           type: 'text',
-          cls: 'pm-form-input',
+          cls: 'pm-form-input pm-link-label',
           value: item.label,
           placeholder: t('siteCfgNavLabelPlaceholder'),
           attr: { 'aria-label': t('siteCfgNavLabelPlaceholder') },
@@ -696,7 +696,7 @@ export class SiteConfigPage {
 
         const hrefInput = itemRow.createEl('input', {
           type: 'text',
-          cls: 'pm-form-input',
+          cls: 'pm-form-input pm-link-url',
           value: item.href,
           placeholder: t('siteCfgNavHrefPlaceholder'),
           attr: { 'aria-label': t('siteCfgNavHrefPlaceholder') },
@@ -724,7 +724,7 @@ export class SiteConfigPage {
     const renderSocialRows = () => {
       socialListEl.empty();
       cfg.social.forEach((s, idx) => {
-        const itemRow = socialListEl.createDiv({ cls: 'pm-inline-grid-row is-three' });
+        const itemRow = socialListEl.createDiv({ cls: 'pm-inline-grid-row pm-social-link-row' });
         createSocialIconPicker(itemRow, s.id, this.plugin.locale, t('siteCfgSocialIcon'), (id) => {
           s.id = id;
           this.onLocalChange();
@@ -732,7 +732,7 @@ export class SiteConfigPage {
 
         const nameInput = itemRow.createEl('input', {
           type: 'text',
-          cls: 'pm-form-input',
+          cls: 'pm-form-input pm-link-label',
           value: s.name,
           placeholder: t('siteCfgSocialNamePlaceholder'),
           attr: { 'aria-label': t('siteCfgSocialNamePlaceholder') },
@@ -744,7 +744,7 @@ export class SiteConfigPage {
 
         const hrefInput = itemRow.createEl('input', {
           type: 'text',
-          cls: 'pm-form-input',
+          cls: 'pm-form-input pm-link-url',
           value: s.href,
           placeholder: t('siteCfgSocialHrefPlaceholder'),
           attr: { 'aria-label': t('siteCfgSocialHrefPlaceholder') },
@@ -1194,10 +1194,10 @@ export class SiteConfigPage {
       const listEl = urlReplaceListEl;
       listEl.empty();
       cfg.urlReplacements.forEach((rule, idx) => {
-        const itemRow = listEl.createDiv({ cls: 'pm-inline-grid-row' });
+        const itemRow = listEl.createDiv({ cls: 'pm-inline-grid-row pm-url-rule-row' });
         const fromInput = itemRow.createEl('input', {
           type: 'text',
-          cls: 'pm-form-input',
+          cls: 'pm-form-input pm-url-rule-from',
           value: rule.from,
           placeholder: t('siteCfgUrlReplaceFromPlaceholder'),
           attr: { 'aria-label': t('siteCfgUrlReplaceFromPlaceholder') },
@@ -1207,9 +1207,11 @@ export class SiteConfigPage {
           this.onLocalChange();
         };
 
+        const direction = itemRow.createSpan({ cls: 'pm-url-rule-direction', attr: { 'aria-hidden': 'true' } });
+        setIcon(direction, 'arrow-right');
         const toInput = itemRow.createEl('input', {
           type: 'text',
-          cls: 'pm-form-input',
+          cls: 'pm-form-input pm-url-rule-to',
           value: rule.to,
           placeholder: t('siteCfgUrlReplaceToPlaceholder'),
           attr: { 'aria-label': t('siteCfgUrlReplaceToPlaceholder') },
@@ -1219,7 +1221,11 @@ export class SiteConfigPage {
           this.onLocalChange();
         };
 
-        createLinkRowActions(itemRow, listEl, cfg.urlReplacements, idx, renderUrlReplaceRows);
+        createDeleteIconBtn(itemRow, () => {
+          cfg.urlReplacements.splice(idx, 1);
+          renderUrlReplaceRows();
+          this.onLocalChange();
+        });
       });
     };
 

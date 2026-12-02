@@ -44,6 +44,8 @@ export class MarkdownRenderer {
   }
 }
 export class MarkdownView {}
+// The source editor uses the renderer's fallback when the native menu is unavailable.
+export const Menu = undefined;
 export const editorLivePreviewField = null;
 export const editorInfoField = null;
 
@@ -135,6 +137,7 @@ export class PluginSettingTab {
     this.containerEl = document.createElement('div');
   }
 }
+export { PluginSettingTab as SettingPage };
 export class Setting {
   constructor(containerEl) {
     this.settingEl = containerEl.createDiv({ cls: 'setting-item' });
@@ -181,7 +184,19 @@ export class Setting {
   }
 }
 
-export const Platform = { isDesktop: true, isDesktopApp: false, isMobile: false, isMobileApp: false };
+const phoneViewport = window.matchMedia('(max-width: 680px)');
+function syncViewport() {
+  document.body.classList.toggle('is-mobile', phoneViewport.matches);
+  document.body.classList.toggle('is-phone', phoneViewport.matches);
+}
+syncViewport();
+phoneViewport.addEventListener('change', syncViewport);
+export const Platform = {
+  get isDesktop() { return !phoneViewport.matches; },
+  isDesktopApp: false,
+  get isMobile() { return phoneViewport.matches; },
+  isMobileApp: false,
+};
 export const getLanguage = () => navigator.language;
 
 export async function requestUrl(request) {

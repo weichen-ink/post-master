@@ -2,6 +2,20 @@
 
 版本号按十进制进位。`1.1.9` 的下一次补丁更新使用 `1.2.0`，`1.9.9` 的下一次补丁更新使用 `2.0.0`。
 
+## 1.2.0 · 2026-12-03
+
+- 桌面端设置栏收窄时，字段说明与控件保持并排。
+- 移动端顶部导航采用紧凑布局，社交图标与名称并排显示。
+- 移除网址替换的排序按钮，沿用已保存规则的执行顺序。
+- 恢复本地网页测试台，支持按浏览器宽度预览手机布局。
+
+### English summary
+
+- Keep labels and controls side by side in narrow desktop settings.
+- Compact mobile navigation rows and group social icons with their labels.
+- Remove URL replacement reorder controls while preserving the saved rule order.
+- Restore the local browser demo and its mobile layout preview.
+
 ## 1.1.9 · 2026-12-03
 
 - 统一插件设置页的分组标题、移动端输入框和导航箭头。

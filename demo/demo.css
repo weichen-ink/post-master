@@ -139,4 +139,6 @@ footer { text-align: center; padding: 1rem; font-size: .85rem; color: var(--text
   main { padding-top: 1.7rem; }
   .intro { flex-direction: column; align-items: start; }
   .workspace-grid { grid-template-columns: minmax(0, 1fr); }
+  .modal-container:has(.demo-settings-modal) { padding-inline: 8px; }
+  .demo-settings-modal .modal-content { padding-inline: 12px; }
 }

@@ -17,14 +17,15 @@ export function createSocialIconPicker(
   const picker = parent.createEl('details', { cls: 'pm-social-icon-picker' });
   const summary = picker.createEl('summary', { cls: 'pm-social-icon-summary' });
   const glyph = summary.createSpan({ cls: 'pm-social-icon-glyph', attr: { 'aria-hidden': 'true' } });
-  const name = summary.createSpan({ cls: 'pm-social-icon-name' });
   const options = picker.createDiv({ cls: 'pm-social-icon-options' });
 
   const selected = getSocialIcon(initialId);
   const updateSummary = (icon?: SocialIcon) => {
     showGlyph(glyph, icon ?? LINK_ICON);
-    name.setText(icon ? nameOf(icon) : initialId || label);
-    summary.setAttribute('aria-label', icon || initialId ? `${label} ${name.textContent}` : label);
+    const name = icon ? nameOf(icon) : initialId;
+    const title = name ? `${label} ${name}` : label;
+    summary.setAttribute('aria-label', title);
+    summary.setAttribute('title', title);
   };
   updateSummary(selected);
 

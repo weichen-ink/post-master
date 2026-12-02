@@ -1301,13 +1301,37 @@ button.pm-hub-card:not(:disabled):hover .pm-hub-card-icon {
 
 .pm-inline-grid-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto;
   gap: 8px;
   align-items: center;
 }
 
-.pm-inline-grid-row.is-three {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr) minmax(0, 1.3fr) auto;
+.pm-inline-grid-row > input {
+  min-width: 0;
+}
+
+.pm-nav-link-row {
+  grid-template-columns: clamp(3.75rem, 19%, 7rem) minmax(0, 14rem) auto;
+  column-gap: 6px;
+  justify-content: start;
+}
+
+.pm-social-link-row {
+  grid-template-columns: auto minmax(0, 9rem) minmax(0, 20rem) auto;
+  justify-content: start;
+}
+
+.pm-url-rule-row {
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto;
+}
+
+.pm-url-rule-direction {
+  display: inline-flex;
+  color: var(--text-muted);
+}
+
+.pm-url-rule-direction svg {
+  width: 14px;
+  height: 14px;
 }
 
 .pm-social-links-section.pm-settings-section {
@@ -1327,7 +1351,9 @@ button.pm-hub-card:not(:disabled):hover .pm-hub-card-icon {
 .pm-social-icon-summary {
   display: flex;
   align-items: center;
-  gap: 8px;
+  justify-content: center;
+  gap: 6px;
+  min-width: 44px;
   min-height: 34px;
   padding: 5px 8px;
   border: 1px solid var(--background-modifier-border);
@@ -1345,19 +1371,14 @@ button.pm-hub-card:not(:disabled):hover .pm-hub-card-icon {
   content: '';
   width: 6px;
   height: 6px;
-  margin-inline-start: auto;
-  margin-inline-end: 2px;
   border: solid var(--text-muted);
   border-width: 0 1px 1px 0;
   transform: translateY(-2px) rotate(45deg);
   flex: none;
 }
 
-.pm-social-icon-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.is-mobile .pm-social-icon-summary {
+  min-height: 40px;
 }
 
 .pm-social-icon-glyph {
@@ -1500,25 +1521,53 @@ button.pm-hub-card:not(:disabled):hover .pm-hub-card-icon {
 }
 
 
-@container pm-settings (max-width: 580px) {
-  .pm-inline-grid-row,
-  .pm-inline-grid-row.is-three {
-    grid-template-columns: minmax(0, 1fr) auto;
+@container pm-settings (max-width: 36rem) {
+  .pm-social-link-row {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    justify-content: stretch;
     row-gap: 6px;
   }
 
-  .pm-inline-grid-row > .pm-link-row-actions {
-    grid-column: 2;
-    grid-row: 1;
-  }
-
-  .pm-inline-grid-row > input:nth-last-of-type(1),
-  .pm-inline-grid-row.is-three > .pm-social-icon-picker {
+  .pm-social-link-row > .pm-link-url {
     grid-column: 1 / -1;
   }
 
-  .pm-inline-grid-row.is-three > .pm-link-row-actions {
-    grid-row: 2;
+  .pm-social-link-row > .pm-link-row-actions {
+    grid-area: 1 / 3;
+  }
+
+  .pm-url-rule-row {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: "direction from delete" "direction to .";
+    row-gap: 6px;
+  }
+
+  .pm-url-rule-from { grid-area: from; }
+  .pm-url-rule-to { grid-area: to; }
+  .pm-url-rule-row > .pm-icon-del-btn { grid-area: delete; }
+  .pm-url-rule-direction { grid-area: direction; }
+  .pm-url-rule-direction svg { transform: rotate(90deg); }
+}
+
+@container pm-settings (max-width: 20rem) {
+  .pm-nav-link-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    justify-content: stretch;
+    row-gap: 6px;
+  }
+
+  .pm-nav-link-row > .pm-link-row-actions { grid-area: 1 / 2; }
+  .pm-nav-link-row > .pm-link-url { grid-column: 1 / -1; }
+}
+
+@container pm-settings (max-width: 18rem) {
+  .pm-social-link-row {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .pm-social-link-row > .pm-link-row-actions {
+    grid-row: 3;
+    grid-column: 1 / -1;
   }
 }
 
@@ -1664,8 +1713,9 @@ button.pm-hub-card:not(:disabled):hover .pm-hub-card-icon {
   gap: 8px;
 }
 
-.pm-settings-html-row > .setting-item-info {
+.pm-settings .pm-settings-html-row > .setting-item-info {
   margin-inline-end: 0;
+  align-self: start;
 }
 
 .pm-settings-html-row > .setting-item-control {
@@ -1866,20 +1916,8 @@ button.pm-hub-card:not(:disabled):hover .pm-hub-card-icon {
   min-width: 0;
 }
 
-@container pm-settings (max-width: 420px) {
-  .pm-settings .pm-settings-section > .setting-item {
-    flex-wrap: wrap;
-    gap: 8px 12px;
-  }
-
-  .pm-settings-section .setting-item-info {
-    flex-basis: min(100%, 12rem);
-    margin-inline-end: 0;
-  }
-
-  .pm-settings-section .setting-item-control {
-    margin-inline-start: auto;
-  }
+.pm-settings-section .pm-inline-grid-row > input[type='text'] {
+  width: 100%;
 }
 
 .pm-settings-conn-status,
@@ -3225,13 +3263,7 @@ button.pm-hub-card:not(:disabled):hover .pm-hub-card-icon {
   width: 72px;
 }
 
-/* Unified Vault Image Autocomplete Dropdown */
-.pm-site-cfg-fields .setting-item-control input[type="text"] {
-  min-width: 260px;
-  width: 320px;
-  max-width: 100%;
-}
-
+/* Vault image autocomplete */
 .pm-img-suggest-list {
   position: fixed;
   left: var(--pm-suggest-left, 8px);
@@ -3339,6 +3371,38 @@ button.pm-hub-card:not(:disabled):hover .pm-hub-card-icon {
 .wm-plugin-settings .wm-settings-group .setting-item-description {
   font-size: var(--font-ui-small, 13px);
   line-height: 1.4;
+}
+
+.wm-plugin-settings:where(:not(.is-mobile *)) :is(.wm-settings-group, .pm-settings-subrows) > .setting-item:where(:not(.pm-settings-html-row, .pm-settings-about-row)) {
+  flex-flow: row nowrap;
+}
+
+.wm-plugin-settings:where(:not(.is-mobile *)) :is(.wm-settings-group, .pm-settings-subrows) > .setting-item > .setting-item-info {
+  flex: 1 1 0;
+  align-self: center;
+  margin-inline-end: 0;
+  overflow-wrap: anywhere;
+}
+
+.wm-plugin-settings:where(:not(.is-mobile *)) :is(.wm-settings-group, .pm-settings-subrows) > .setting-item:where(:not(.pm-settings-html-row, .pm-settings-about-row)) > .setting-item-control {
+  flex: 0 1 auto;
+  width: auto;
+  min-width: 0;
+  max-width: 52%;
+  justify-content: flex-end;
+}
+
+.wm-plugin-settings:where(:not(.is-mobile *)) .setting-item-control > :is(select, button) {
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.wm-plugin-settings:where(:not(.is-mobile *)) .setting-item-control > :is(input[type='text'], input[type='password']) {
+  flex: 0 1 auto;
+  width: 260px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .wm-plugin-settings .setting-item.wm-settings-nav,
