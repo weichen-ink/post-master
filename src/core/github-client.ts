@@ -748,11 +748,6 @@ export class GitHubApiClient {
     return { commitSha };
   }
 
-  async triggerSiteBuild(): Promise<string> {
-    const { commitSha, treeSha } = await this.getBranchHead();
-    return this.advanceBranch(commitSha, treeSha, 'chore(deploy): build site');
-  }
-
   private async advanceBranch(parentSha: string, treeSha: string, message: string): Promise<string> {
     const newCommitRes = await this.request<{ sha: string }>(
       'POST',

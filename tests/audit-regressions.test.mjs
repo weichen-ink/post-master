@@ -693,12 +693,13 @@ test('SiteConfigPage auto-fetches remote on open, shows live field diffs, and cl
   const toggle = replacementToggle();
   toggle.checked = false;
   toggle.onchange();
-  const upload = settingTab.containerEl.querySelectorAll('button')
-    .find((el) => el.textContent === '仅上传配置');
-  assert.equal(upload.disabled, false);
-  upload.onclick();
+  const buttons = settingTab.containerEl.querySelectorAll('button');
+  assert.ok(buttons.every((el) => !['仅上传配置', '手动触发构建'].includes(el.textContent)));
+  assert.equal(syncedActions[2].disabled, false);
+  syncedActions[2].onclick();
   await new Promise((r) => setTimeout(r, 20));
-  assert.match(commitMessage, /\[skip ci\]$/);
+  assert.equal(putCount, 2);
+  assert.equal(commitMessage, 'chore(config): update site.config.json via Post Master');
   assert.deepEqual(remoteJson.urlReplacements, []);
   assert.deepEqual(remoteJson.disabledUrlReplacements, [{ from: '/raw/', to: '/pub/' }]);
 

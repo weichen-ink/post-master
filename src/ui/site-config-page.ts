@@ -61,8 +61,6 @@ export class SiteConfigPage {
   private recheckBtn: HTMLButtonElement | null = null;
   private secondaryBtn: HTMLButtonElement | null = null;
   private primaryBtn: HTMLButtonElement | null = null;
-  private uploadBtn: HTMLButtonElement | null = null;
-  private buildBtn: HTMLButtonElement | null = null;
   private fieldsEl: HTMLFieldSetElement | null = null;
 
   constructor(
@@ -227,8 +225,6 @@ export class SiteConfigPage {
         this.primaryBtn.disabled = this.busy;
       }
     }
-    if (this.uploadBtn) this.uploadBtn.disabled = this.primaryBtn?.disabled ?? true;
-    if (this.buildBtn) this.buildBtn.disabled = this.busy || this.syncing;
   }
 
   private async syncWithRemote(autoOnOpen = false): Promise<void> {
@@ -360,7 +356,7 @@ export class SiteConfigPage {
     return '/' + asset.path;
   }
 
-  private async publish(deferBuild = false): Promise<void> {
+  private async publish(): Promise<void> {
     await this.saveDraft();
     if (!this.target || this.isClosed) return;
     const { mode, key } = this.target;
@@ -438,7 +434,7 @@ export class SiteConfigPage {
     }
     if (this.isClosed) return;
 
-    await engine.writeSiteConfig(publishConfig, mode, current.sha, key, assets, deferBuild);
+    await engine.writeSiteConfig(publishConfig, mode, current.sha, key, assets);
     const syncedSnapshot = normalizeSiteConfig(publishConfig).config;
     this.draft = {
       config: syncedSnapshot,
@@ -457,7 +453,7 @@ export class SiteConfigPage {
     if (this.isClosed) return;
     const statusKey: TranslationKey = mode === 'local'
       ? 'siteCfgSavedLocal'
-      : deferBuild ? 'siteCfgUploaded' : 'siteCfgSaved';
+      : 'siteCfgSaved';
     this.customNotice = { tone: 'synced', text: this.plugin.t(statusKey) };
     this.renderEditor();
     new Notice(this.plugin.t(statusKey));
@@ -1323,11 +1319,7 @@ export class SiteConfigPage {
     };
 
     // Toolbar Action Buttons
-    const run = async (
-      action: () => Promise<void>,
-      pending: TranslationKey,
-      failure: TranslationKey = 'siteCfgSaveError'
-    ) => {
+    const run = async (action: () => Promise<void>, pending: TranslationKey) => {
       if (this.busy) return;
       this.busy = true;
       this.customNotice = { tone: 'neutral', text: t(pending) };
@@ -1338,7 +1330,7 @@ export class SiteConfigPage {
         const detail = error instanceof Error ? error.message : String(error);
         this.customNotice = {
           tone: 'error',
-          text: [t(failure), detail].filter(Boolean).join(' '),
+          text: [t('siteCfgSaveError'), detail].filter(Boolean).join(' '),
         };
       } finally {
         this.busy = false;
@@ -1349,29 +1341,6 @@ export class SiteConfigPage {
     this.recheckBtn = null;
     this.secondaryBtn = null;
     this.primaryBtn = null;
-    this.uploadBtn = null;
-    this.buildBtn = null;
-
-    if (this.target?.mode === 'github') {
-      const { key } = this.target;
-      const deployment = section('siteCfgSecDeployment', '🚀');
-      row(deployment, '📤', 'siteCfgUpload', 'siteCfgUploadDesc').addButton((button) => {
-        this.uploadBtn = button.setButtonText(t('siteCfgUpload')).onClick(() =>
-          void run(() => this.publish(true), 'siteCfgSaving')
-        ).buttonEl;
-      });
-      row(deployment, '▶️', 'siteCfgBuild', 'siteCfgBuildDesc').addButton((button) => {
-        this.buildBtn = button.setButtonText(t('siteCfgBuild')).onClick(() =>
-          void run(async () => {
-            const sha = await this.plugin.syncEngine.triggerSiteBuild(key);
-            if (this.isClosed) return;
-            const text = t('siteCfgBuildRequested', { sha: sha.slice(0, 7) });
-            this.customNotice = { tone: 'synced', text };
-            new Notice(text);
-          }, 'siteCfgBuildStarting', 'siteCfgBuildError')
-        ).buttonEl;
-      });
-    }
 
     if (this.target) {
       const recheckBtn = btnRow.createEl('button', {
