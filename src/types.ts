@@ -152,6 +152,7 @@ export interface SiteConfigData {
     avatar: string;
     logo: string;
     favicon: string;
+    ogImage?: string;
     heroArt?: string;
     defaultCover: string;
   };

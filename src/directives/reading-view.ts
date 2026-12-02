@@ -15,6 +15,7 @@ export interface ReadingViewHostBridge {
   isEnabled: () => boolean;
   getSiteUrl?: () => string;
   getBookmarkCache: () => Record<string, BookmarkMetaEntry>;
+  saveBookmarkCache?: () => Promise<void> | void;
 }
 
 function createManagedRenderChild(
@@ -115,6 +116,7 @@ export function createDirectivePostProcessor(bridge: ReadingViewHostBridge) {
                 isLivePreview: false,
                 siteUrl: bridge.getSiteUrl?.(),
                 bookmarkCache: bridge.getBookmarkCache(),
+                onSaveBookmarkCache: bridge.saveBookmarkCache,
               });
             }
 
@@ -145,8 +147,11 @@ export function createDirectivePostProcessor(bridge: ReadingViewHostBridge) {
     }
 
     // Fallback when `getSectionInfo` is null (e.g. embedded preview or standalone unit tests):
+    // Never hijack inline code/pre elements (such as `` `::video` `` inside a Markdown table cell).
+    const codeOnly = typeof el.querySelector === 'function' ? el.querySelector('code, pre') : null;
     const rawText = (el.textContent || '').trim();
     if (!rawText.includes('::')) return;
+    if (codeOnly && (codeOnly.textContent || '').trim() === rawText) return;
 
     const directBlocks = includeMediaParagraphs(parseDocumentDirectives(rawText, { skipFrontmatter: false }), rawText);
     if (directBlocks.length > 0 && rawText.startsWith('::')) {
@@ -161,6 +166,7 @@ export function createDirectivePostProcessor(bridge: ReadingViewHostBridge) {
           isLivePreview: false,
           siteUrl: bridge.getSiteUrl?.(),
           bookmarkCache: bridge.getBookmarkCache(),
+          onSaveBookmarkCache: bridge.saveBookmarkCache,
         });
       }
     }

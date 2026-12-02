@@ -98,14 +98,19 @@ test('Compiled main.js loads on Mobile (zero Node fs/path requires), navigates H
   assert.equal(plugin._commands.length, 15);
   assert.equal(plugin._settingTabs.length, 1);
 
-  // 1. Test Editor Right-Click Context Menu inserts Shortcode
+  // 1. Test Editor Right-Click Context Menu opens InsertDirectiveModal directly (no submenu)
   const editorMenu = new Menu();
   workspaceListeners.get('editor-menu')(editorMenu, mockEditor);
   assert.ok(editorMenu.items.length >= 2);
   const insertRootItem = editorMenu.items[0];
-  assert.ok(insertRootItem.submenu.items.length >= 8);
-  // Click "Columns x 2" quick wrap item
-  insertRootItem.submenu.items[0].clickHandler();
+  assert.equal(insertRootItem.submenu, null);
+  insertRootItem.clickHandler();
+  await new Promise((r) => setImmediate(r));
+  const insertModal = openedModals[openedModals.length - 1];
+  assert.ok(insertModal);
+  const insertCta = insertModal.contentEl.querySelector('button.mod-cta');
+  assert.ok(insertCta);
+  insertCta.onclick();
   assert.match(mockEditor._text, /::::columns\{cols=2\}/);
 
   // 2. Test Hub Modal single-shell navigation to SiteStatsModal and back

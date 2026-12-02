@@ -25,5 +25,5 @@ export interface SiteAsset {
 }
 
 export function isVersionedSiteAssetPath(path: string): boolean {
-  return /^src\/assets\/(?:site-logo|site-favicon|watermark\/wm-(?:light|dark))-[a-f0-9]{40}\.(?:png|jpe?g|webp|svg)$/.test(path);
+  return /^src\/assets\/(?:site-logo|site-favicon|site-og|watermark\/wm-(?:light|dark))-[a-f0-9]{40}\.(?:png|jpe?g|webp|svg)$/.test(path);
 }

@@ -7,6 +7,7 @@ import {
 } from '../core/site-config';
 import type { SiteAsset } from '../core/publish-file';
 import { isEmojiFavicon } from '../core/favicon';
+import { attachVaultImageAutocomplete } from './image-input';
 import type { TranslationKey } from '../i18n';
 import type PostMasterPlugin from '../main';
 import type { SiteConfigData, SiteConfigDraft } from '../types';
@@ -17,6 +18,7 @@ const DIFF_FIELD_LABELS: Record<SiteConfigDiffField, TranslationKey> = {
   siteUrl: 'siteCfgSiteUrl',
   'branding.logo': 'siteCfgSiteLogo',
   'branding.favicon': 'siteCfgFavicon',
+  'branding.ogImage': 'siteCfgOgImage',
   language: 'siteCfgLanguage',
   description: 'siteCfgDescription',
   author: 'siteCfgAuthor',
@@ -307,7 +309,7 @@ export class SiteConfigPage {
 
   private async resolveLocalAssetValue(
     rawValue: string,
-    kind: 'logo' | 'favicon' | 'watermark-light' | 'watermark-dark',
+    kind: 'logo' | 'favicon' | 'og-image' | 'watermark-light' | 'watermark-dark',
     assets: SiteAsset[]
   ): Promise<string> {
     const trimmed = (rawValue || '').trim();
@@ -411,6 +413,9 @@ export class SiteConfigPage {
     if (config.branding.favicon !== current.config.branding.favicon) {
       publishConfig.branding.favicon = await this.resolveLocalAssetValue(config.branding.favicon ?? '', 'favicon', assets);
     }
+    if ((config.branding.ogImage ?? '') !== (current.config.branding.ogImage ?? '')) {
+      publishConfig.branding.ogImage = await this.resolveLocalAssetValue(config.branding.ogImage ?? '', 'og-image', assets);
+    }
     if (publishConfig.watermark && config.watermark) {
       if (config.watermark.image !== current.config.watermark?.image) {
         publishConfig.watermark.image = await this.resolveLocalAssetValue(config.watermark.image ?? '', 'watermark-light', assets);
@@ -488,10 +493,6 @@ export class SiteConfigPage {
         input.setValue(value).setPlaceholder(placeholder).onChange(onChange);
       });
 
-    const vaultImages = (this.plugin.app.vault?.getFiles?.() ?? [])
-      .filter((f) => ['png', 'jpg', 'jpeg', 'webp', 'svg'].includes((f.extension || '').toLowerCase()))
-      .slice(0, 80);
-
     const createAssetField = (
       parent: HTMLElement,
       emoji: string,
@@ -501,28 +502,14 @@ export class SiteConfigPage {
       placeholder: string,
       onChange: (next: string) => void
     ) => {
-      let textInputEl: HTMLInputElement | null = null;
       const setting = row(parent, emoji, key, description).addText((input) => {
-        textInputEl = input.inputEl;
         input.inputEl.setAttribute('aria-label', t(key));
         input.setValue(value).setPlaceholder(placeholder).onChange(onChange);
-      });
-      if (vaultImages.length > 0) {
-        setting.addDropdown((drop) => {
-          drop.addOption('', t('siteCfgUploadVaultImg'));
-          for (const img of vaultImages) {
-            drop.addOption(img.path, img.name);
-          }
-          drop.setValue('').onChange((selectedPath) => {
-            if (!selectedPath) return;
-            drop.setValue('');
-            const file = vaultImages.find((image) => image.path === selectedPath);
-            if (!file) return;
-            if (textInputEl) textInputEl.value = file.path;
-            onChange(file.path);
-          });
+        attachVaultImageAutocomplete(this.plugin.app, input.inputEl, {
+          formatValue: (file) => file.path,
+          onChange,
         });
-      }
+      });
       return setting;
     };
 
@@ -542,7 +529,7 @@ export class SiteConfigPage {
       'siteCfgSiteLogo',
       'siteCfgSiteLogoDesc',
       cfg.branding.logo ?? '',
-      'https://... / /src/assets/site-logo.png',
+      t('insImagePlaceholder'),
       (v) => {
         cfg.branding.logo = v.trim();
         this.onLocalChange();
@@ -554,9 +541,21 @@ export class SiteConfigPage {
       'siteCfgFavicon',
       'siteCfgFaviconDesc',
       cfg.branding.favicon ?? '',
-      '🌿 / icon.png / https://...',
+      t('insFaviconPlaceholder'),
       (v) => {
         cfg.branding.favicon = v.trim();
+        this.onLocalChange();
+      }
+    );
+    createAssetField(
+      basicBox,
+      '🃏',
+      'siteCfgOgImage',
+      'siteCfgOgImageDesc',
+      cfg.branding.ogImage ?? '',
+      t('insImagePlaceholder'),
+      (v) => {
+        cfg.branding.ogImage = v.trim();
         this.onLocalChange();
       }
     );
@@ -970,7 +969,7 @@ export class SiteConfigPage {
       'siteCfgWmImage',
       'siteCfgWmImageDesc',
       watermark.image,
-      'https://... / /src/assets/watermark/wm-light.png',
+      t('insImagePlaceholder'),
       (v) => {
         watermark.image = v.trim();
         this.onLocalChange();
@@ -982,7 +981,7 @@ export class SiteConfigPage {
       'siteCfgWmImageDark',
       'siteCfgWmImageDarkDesc',
       watermark.imageDark,
-      'https://... / /src/assets/watermark/wm-dark.png',
+      t('insImagePlaceholder'),
       (v) => {
         watermark.imageDark = v.trim();
         this.onLocalChange();

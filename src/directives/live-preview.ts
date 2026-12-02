@@ -1,5 +1,8 @@
 import { Component, editorInfoField, editorLivePreviewField, type App } from 'obsidian';
+import { translate } from '../i18n';
 import type { BookmarkMetaEntry } from '../types';
+import { openModalSafely } from '../ui/navigation';
+import { EditDirectiveModal } from './inserter';
 import { includeMediaParagraphs, parseDocumentDirectives, type ParsedDirectiveBlock } from './parser';
 import { renderDirectiveBlock, type DirectiveRenderContext } from './renderer';
 
@@ -9,6 +12,7 @@ export interface LivePreviewHostBridge {
   isEnabled: () => boolean;
   getSiteUrl?: () => string;
   getBookmarkCache: () => Record<string, BookmarkMetaEntry>;
+  saveBookmarkCache?: () => Promise<void> | void;
 }
 
 interface CMSelectionRange {
@@ -25,7 +29,11 @@ interface CMEditorState {
 interface CMEditorView {
   state: CMEditorState;
   posAtDOM?: (node: Node) => number;
-  dispatch: (tr: { selection: { anchor: number }; scrollIntoView: boolean }) => void;
+  dispatch: (tr: {
+    changes?: { from: number; to: number; insert: string };
+    selection?: { anchor: number };
+    scrollIntoView?: boolean;
+  }) => void;
   focus: () => void;
 }
 
@@ -110,16 +118,26 @@ function resolveEditorSourcePath(state: CMEditorState, fallbackApp: App): string
 }
 
 function loadOptionalModule<T>(id: string): T | null {
+  // Prefer Obsidian's plugin-scoped `require` FIRST: in Electron Desktop,
+  // `window.require` is Node's global require which does NOT resolve `@codemirror/*`!
+  if (typeof require === 'function') {
+    try {
+      return require(id) as T;
+    } catch {
+      // fall through to window.require
+    }
+  }
   try {
     const winReq = (typeof window !== 'undefined'
       ? (window as unknown as { require?: (mod: string) => unknown }).require
       : undefined);
-    const loader = typeof winReq === 'function' ? winReq : typeof require === 'function' ? require : null;
-    if (!loader) return null;
-    return loader(id) as T;
+    if (typeof winReq === 'function') {
+      return winReq(id) as T;
+    }
   } catch {
-    return null;
+    // ignore
   }
+  return null;
 }
 
 /**
@@ -170,6 +188,58 @@ export function createDirectiveLivePreviewExtension(bridge: LivePreviewHostBridg
       this.component = new Component();
       this.component.load();
 
+      const resolveRange = (): { from: number; to: number } | null => {
+        const docText = view.state.doc.toString();
+        const rawLen = this.block.to - this.block.from;
+        let from = this.block.from;
+        if (typeof view.posAtDOM === 'function') {
+          try {
+            const domPos = view.posAtDOM(hostEl);
+            if (typeof domPos === 'number' && domPos >= 0) {
+              from = domPos;
+            }
+          } catch {
+            // fall back to block.from
+          }
+        }
+        const to = Math.min(docText.length, from + rawLen);
+        if (from >= 0 && to <= docText.length && docText.slice(from, to) === this.block.rawText) {
+          return { from, to };
+        }
+        if (
+          this.block.from >= 0 &&
+          this.block.to <= docText.length &&
+          docText.slice(this.block.from, this.block.to) === this.block.rawText
+        ) {
+          return { from: this.block.from, to: this.block.to };
+        }
+        return null;
+      };
+
+      const jumpToSource = () => {
+        try {
+          const range = resolveRange();
+          const targetPos = range ? range.from : this.block.from;
+          const safePos = Math.max(0, Math.min(targetPos, view.state.doc.length));
+          view.dispatch({
+            selection: { anchor: safePos },
+            scrollIntoView: true,
+          });
+          view.focus();
+        } catch {
+          // ignore
+        }
+      };
+
+      const replaceBlock = (insertText: string) => {
+        const range = resolveRange();
+        if (!range) return;
+        view.dispatch({
+          changes: { from: range.from, to: range.to, insert: insertText },
+        });
+        view.focus();
+      };
+
       renderDirectiveBlock(this.block, hostEl, {
         app: bridge.app,
         t: bridge.t,
@@ -178,25 +248,21 @@ export function createDirectiveLivePreviewExtension(bridge: LivePreviewHostBridg
         isLivePreview: true,
         siteUrl: bridge.getSiteUrl?.(),
         bookmarkCache: bridge.getBookmarkCache(),
-        onEditSource: () => {
-          try {
-            let targetPos = this.block.from;
-            if (typeof view.posAtDOM === 'function') {
-              const domPos = view.posAtDOM(hostEl);
-              if (typeof domPos === 'number' && domPos >= 0) {
-                targetPos = domPos;
-              }
-            }
-            const safePos = Math.max(0, Math.min(targetPos, view.state.doc.length));
-            view.dispatch({
-              selection: { anchor: safePos },
-              scrollIntoView: true,
-            });
-            view.focus();
-          } catch {
-            // ignore
-          }
+        onSaveBookmarkCache: bridge.saveBookmarkCache,
+        onEditSource: jumpToSource,
+        onEditVisual: () => {
+          const tFn = bridge.t ?? ((key, params) => translate('auto', key, params));
+          void openModalSafely(
+            new EditDirectiveModal(
+              bridge.app,
+              { app: bridge.app, t: tFn },
+              this.block,
+              (updatedSnippet) => replaceBlock(updatedSnippet),
+              jumpToSource
+            )
+          );
         },
+        onDeleteBlock: () => replaceBlock(''),
       });
 
       return hostEl;

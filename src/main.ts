@@ -59,6 +59,7 @@ export default class PostMasterPlugin extends Plugin {
   readonly templateUpdater = new TemplateUpdater();
   private settingsTab!: PostMasterSettingTab;
   private ribbonEl: HTMLElement | null = null;
+  private bookmarkSaveTimer: ReturnType<typeof setTimeout> | null = null;
   private settingsWrite: Promise<void> = Promise.resolve();
 
   get locale(): 'zh' | 'en' {
@@ -103,6 +104,11 @@ export default class PostMasterPlugin extends Plugin {
   }
 
   onunload(): void {
+    if (this.bookmarkSaveTimer) {
+      clearTimeout(this.bookmarkSaveTimer);
+      this.bookmarkSaveTimer = null;
+      void this.saveSettings();
+    }
     this.ribbonEl?.remove?.();
     this.ribbonEl = null;
   }
@@ -333,12 +339,23 @@ export default class PostMasterPlugin extends Plugin {
     );
   }
 
+  private scheduleBookmarkCacheSave(): void {
+    if (this.bookmarkSaveTimer) {
+      clearTimeout(this.bookmarkSaveTimer);
+    }
+    this.bookmarkSaveTimer = setTimeout(() => {
+      this.bookmarkSaveTimer = null;
+      void this.saveSettings();
+    }, 1000);
+  }
+
   private registerShortcodeEngines(): void {
     const cmExtensions = createDirectiveLivePreviewExtension({
       app: this.app,
       isEnabled: () => this.settings.enableShortcodeRender !== false,
       getSiteUrl: () => this.syncEngine.resolveEffectiveSiteUrl(),
       getBookmarkCache: () => this.settings.bookmarkMetadataCache,
+      saveBookmarkCache: () => this.scheduleBookmarkCacheSave(),
       t: this.t.bind(this),
     });
 
@@ -353,6 +370,7 @@ export default class PostMasterPlugin extends Plugin {
         isEnabled: () => this.settings.enableShortcodeRender !== false,
         getSiteUrl: () => this.syncEngine.resolveEffectiveSiteUrl(),
         getBookmarkCache: () => this.settings.bookmarkMetadataCache,
+        saveBookmarkCache: () => this.scheduleBookmarkCacheSave(),
       })
     );
   }

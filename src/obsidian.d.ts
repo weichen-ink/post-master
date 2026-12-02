@@ -124,6 +124,7 @@ declare module 'obsidian' {
   export class Menu {
     addItem(cb: (item: MenuItem) => unknown): this;
     addSeparator(): this;
+    showAtMouseEvent(evt: MouseEvent): this;
   }
 
   export interface EventRef {

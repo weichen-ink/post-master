@@ -724,7 +724,7 @@ export class PostMasterSyncEngine {
   }
 
   prepareSiteAsset(
-    kind: 'logo' | 'favicon' | 'watermark-light' | 'watermark-dark',
+    kind: 'logo' | 'favicon' | 'og-image' | 'watermark-light' | 'watermark-dark',
     bytes: Uint8Array,
     ext: string
   ): SiteAsset {
@@ -736,7 +736,9 @@ export class PostMasterSyncEngine {
       ? 'site-logo'
       : kind === 'favicon'
         ? 'site-favicon'
-        : 'watermark/wm-' + kind.slice('watermark-'.length);
+        : kind === 'og-image'
+          ? 'site-og'
+          : 'watermark/wm-' + kind.slice('watermark-'.length);
     return { path: 'src/assets/' + filename + '-' + computeGitBlobSha1(bytes) + '.' + cleanExt, bytes };
   }
 }

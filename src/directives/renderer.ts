@@ -1,8 +1,9 @@
-import { Component, MarkdownRenderer, setIcon, type App, type TFile } from 'obsidian';
-import { sanitizeImageUrl, sanitizeSafeUrl } from '../core/url-helper';
+import { Component, MarkdownRenderer, Menu, setIcon, type App, type TFile } from 'obsidian';
+import { isSafePublicHttpUrl, sanitizeImageUrl, sanitizeSafeUrl } from '../core/url-helper';
 import { translate } from '../i18n';
 import type { InserterPluginHost } from './inserter';
 import type { BookmarkMetaEntry } from '../types';
+import { fetchBookmarkMetadata } from './bookmark-cache';
 import {
   extractBilibiliId,
   extractBilibiliPage,
@@ -18,7 +19,10 @@ export interface DirectiveRenderContext {
   isLivePreview?: boolean;
   siteUrl?: string;
   bookmarkCache: Record<string, BookmarkMetaEntry>;
+  onSaveBookmarkCache?: () => Promise<void> | void;
   onEditSource?: () => void;
+  onEditVisual?: () => void;
+  onDeleteBlock?: () => void;
   t?: InserterPluginHost['t'];
 }
 
@@ -213,6 +217,44 @@ export function renderDirectiveBlock(
     cls: `pm-directive-scope${ctx.isLivePreview ? ' is-live-preview' : ' is-reading-view'}`,
   });
 
+  if (ctx.isLivePreview && (ctx.onEditVisual || ctx.onEditSource || ctx.onDeleteBlock)) {
+    wrapper.addEventListener('contextmenu', (e: MouseEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (typeof Menu !== 'function') {
+        (ctx.onEditVisual || ctx.onEditSource)?.();
+        return;
+      }
+      const menu = new Menu();
+      if (ctx.onEditVisual) {
+        menu.addItem((item) => {
+          item
+            .setTitle(renderText(ctx, 'insMenuEditComponent'))
+            .setIcon('sliders-horizontal')
+            .onClick(() => ctx.onEditVisual?.());
+        });
+      }
+      if (ctx.onEditSource) {
+        menu.addItem((item) => {
+          item
+            .setTitle(renderText(ctx, 'insMenuEditSource'))
+            .setIcon('code-2')
+            .onClick(() => ctx.onEditSource?.());
+        });
+      }
+      if (ctx.onDeleteBlock) {
+        menu.addSeparator();
+        menu.addItem((item) => {
+          item
+            .setTitle(renderText(ctx, 'insMenuDeleteComponent'))
+            .setIcon('trash-2')
+            .onClick(() => ctx.onDeleteBlock?.());
+        });
+      }
+      menu.showAtMouseEvent(e);
+    });
+  }
+
   if (ctx.isLivePreview && ctx.onEditSource) {
     const editBtn = wrapper.createEl('button', {
       cls: 'pm-directive-edit-btn',
@@ -314,9 +356,11 @@ function renderButton(
   ctx: DirectiveRenderContext
 ): void {
   const text = block.attributes.text || block.label || renderText(ctx, 'insTypeButton');
-  const rawStyle = (block.attributes.style || 'green').toLowerCase();
+  const rawStyle = (block.attributes.style || 'green').trim();
+  const lowerStyle = rawStyle.toLowerCase();
   const allowedStyles = new Set(['primary', 'secondary', 'green', 'blue', 'orange', 'purple', 'gray']);
-  const style = allowedStyles.has(rawStyle) ? rawStyle : 'green';
+  const isCustomHex = /^#[0-9a-f]{3}([0-9a-f]{3})?$/i.test(rawStyle);
+  const style = allowedStyles.has(lowerStyle) ? lowerStyle : isCustomHex ? 'custom' : 'green';
   const rawHref = block.attributes.href || '#';
 
   const row = parent.createDiv({ cls: 'pm-button-wrap' });
@@ -325,6 +369,7 @@ function renderButton(
     text,
     attr: {
       role: 'button',
+      ...(isCustomHex ? { style: `--pm-btn-color: ${rawStyle}` } : {}),
     },
   });
   attachSafeDirectiveLink(linkEl, rawHref, ctx);
@@ -546,26 +591,57 @@ function renderBookmark(
 
   const metaEl = contentEl.createDiv({ cls: 'bookmark__meta' });
   const safeCachedFavicon = cached?.favicon ? sanitizeImageUrl(cached.favicon) : '';
-  const faviconUrl = explicitFavicon || safeCachedFavicon;
-  if (faviconUrl) {
-    metaEl.createEl('img', {
-      cls: 'bookmark__icon',
-      attr: { src: faviconUrl, alt: '', loading: 'lazy' },
-    });
+  const initialFaviconUrl =
+    explicitFavicon ||
+    safeCachedFavicon ||
+    (isSafePublicHttpUrl(safeUrl)
+      ? `https://www.google.com/s2/favicons?domain=${encodeURIComponent(defaultHost)}&sz=64`
+      : '');
+  let iconEl: HTMLImageElement | null = null;
+  const attachFavicon = (src: string) => {
+    if (!src) return;
+    if (!iconEl) {
+      iconEl = metaEl.createEl('img', {
+        cls: 'bookmark__icon link-favicon',
+        attr: { src, alt: '', width: '14', height: '14', loading: 'lazy' },
+      });
+      iconEl.onerror = () => {
+        iconEl?.addClass('pm-hidden');
+      };
+      if (metaEl.firstChild && metaEl.firstChild !== iconEl) {
+        metaEl.insertBefore(iconEl, metaEl.firstChild);
+      }
+    } else {
+      iconEl.removeClass('pm-hidden');
+      iconEl.setAttribute('src', src);
+    }
+  };
+  if (initialFaviconUrl) {
+    attachFavicon(initialFaviconUrl);
   }
-  metaEl.createSpan({
+  const siteSpan = metaEl.createSpan({
     cls: 'bookmark__site',
     text: explicitSite || cached?.siteName || defaultHost,
   });
 
+  let thumbEl: HTMLElement | null = null;
+  const attachThumb = (src: string, altText: string) => {
+    if (!src || thumbEl) return;
+    thumbEl = cardEl.createDiv({ cls: 'bookmark__thumbnail' });
+    const thumbImg = thumbEl.createEl('img', {
+      cls: 'bookmark__thumbnail-image',
+      attr: { src, alt: altText, loading: 'lazy' },
+    });
+    thumbImg.onerror = () => {
+      thumbEl?.remove();
+      thumbEl = null;
+    };
+  };
+
   const safeCachedImg = cached?.image ? sanitizeImageUrl(cached.image) : '';
   const initialImg = explicitImg || safeCachedImg || '';
   if (initialImg) {
-    const thumbEl = cardEl.createDiv({ cls: 'bookmark__thumbnail' });
-    thumbEl.createEl('img', {
-      cls: 'bookmark__thumbnail-image',
-      attr: { src: initialImg, alt: titleEl.textContent || '', loading: 'lazy' },
-    });
+    attachThumb(initialImg, titleEl.textContent || '');
   }
 
   const overlayEl = cardEl.createEl('a', {
@@ -574,6 +650,34 @@ function renderBookmark(
   });
   attachSafeDirectiveLink(overlayEl, safeUrl, ctx);
 
+  // Dynamically fetch OpenGraph metadata via requestUrl when missing from cache
+  if (!cached && (!explicitTitle || !explicitDesc || !explicitImg) && isSafePublicHttpUrl(safeUrl)) {
+    void fetchBookmarkMetadata(safeUrl, ctx.bookmarkCache, ctx.onSaveBookmarkCache).then((fetched) => {
+      if (!fetched || !cardEl.isConnected) return;
+      if (!explicitTitle && fetched.title) {
+        titleEl.setText(fetched.title);
+        overlayEl.setAttribute('aria-label', fetched.title);
+      }
+      if (!explicitDesc && fetched.description) {
+        descEl.setText(fetched.description);
+        descEl.removeClass('pm-hidden');
+      }
+      if (!explicitSite && fetched.siteName) {
+        siteSpan.setText(fetched.siteName);
+      }
+      const safeFetchedFavicon = fetched.favicon ? sanitizeImageUrl(fetched.favicon) : '';
+      if (!explicitFavicon && safeFetchedFavicon) {
+        attachFavicon(safeFetchedFavicon);
+      }
+      const safeFetchedImg = fetched.image ? sanitizeImageUrl(fetched.image) : '';
+      if (!explicitImg && safeFetchedImg && !thumbEl) {
+        attachThumb(safeFetchedImg, fetched.title || '');
+        if (overlayEl.parentElement === cardEl) {
+          cardEl.appendChild(overlayEl);
+        }
+      }
+    });
+  }
 }
 
 function renderVideo(block: ParsedDirectiveBlock, parent: HTMLElement, ctx: DirectiveRenderContext): void {
