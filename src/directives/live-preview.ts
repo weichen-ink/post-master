@@ -120,9 +120,10 @@ function resolveEditorSourcePath(state: CMEditorState, fallbackApp: App): string
 function loadOptionalModule<T>(id: string): T | null {
   // Prefer Obsidian's plugin-scoped `require` FIRST: in Electron Desktop,
   // `window.require` is Node's global require which does NOT resolve `@codemirror/*`!
-  if (typeof require === 'function') {
+  const scopedReq = typeof require === 'function' ? require : null;
+  if (scopedReq) {
     try {
-      return require(id) as T;
+      return scopedReq(id) as T;
     } catch {
       // fall through to window.require
     }

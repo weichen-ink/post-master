@@ -2868,6 +2868,12 @@ button.pm-hub-card:not(:disabled):hover .pm-hub-card-icon {
   box-shadow: 0 0 0 2px var(--background-primary), 0 0 0 4px var(--interactive-accent);
 }
 
+.pm-color-dot--green { background-color: #10b981; }
+.pm-color-dot--blue { background-color: #3b82f6; }
+.pm-color-dot--orange { background-color: #f59e0b; }
+.pm-color-dot--purple { background-color: #8b5cf6; }
+.pm-color-dot--gray { background-color: #64748b; }
+
 .pm-color-palette-btn {
   position: relative;
   display: inline-flex;
@@ -2948,6 +2954,10 @@ button.pm-hub-card:not(:disabled):hover .pm-hub-card-icon {
 
 .pm-img-suggest-list {
   position: fixed;
+  left: var(--pm-suggest-left, 8px);
+  width: var(--pm-suggest-width, 220px);
+  top: var(--pm-suggest-top, auto);
+  bottom: var(--pm-suggest-bottom, auto);
   z-index: 9999;
   max-height: 220px;
   overflow-y: auto;

@@ -148,7 +148,18 @@ export function createDirectivePostProcessor(bridge: ReadingViewHostBridge) {
 
     // Fallback when `getSectionInfo` is null (e.g. embedded preview or standalone unit tests):
     // Never hijack inline code/pre elements (such as `` `::video` `` inside a Markdown table cell).
-    const codeOnly = typeof el.querySelector === 'function' ? el.querySelector('code, pre') : null;
+    const findCodeOrPre = (root: HTMLElement): Element | null => {
+      const stack: Element[] = Array.from(root.children || []);
+      while (stack.length > 0) {
+        const node = stack.shift();
+        if (!node) continue;
+        const tag = node.tagName?.toUpperCase();
+        if (tag === 'CODE' || tag === 'PRE') return node;
+        if (node.children?.length) stack.push(...Array.from(node.children));
+      }
+      return null;
+    };
+    const codeOnly = findCodeOrPre(el);
     const rawText = (el.textContent || '').trim();
     if (!rawText.includes('::')) return;
     if (codeOnly && (codeOnly.textContent || '').trim() === rawText) return;

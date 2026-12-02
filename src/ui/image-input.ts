@@ -50,15 +50,13 @@ function positionFloatingList(anchorEl: HTMLElement, listEl: HTMLElement): void 
   const spaceBelow = viewH - rect.bottom;
   const openAbove = spaceBelow < 180 && rect.top > spaceBelow;
 
-  listEl.style.position = 'fixed';
-  listEl.style.left = `${Math.max(8, rect.left)}px`;
-  listEl.style.width = `${Math.max(220, rect.width)}px`;
-  if (openAbove) {
-    listEl.style.top = '';
-    listEl.style.bottom = `${Math.max(8, viewH - rect.top + 4)}px`;
-  } else {
-    listEl.style.bottom = '';
-    listEl.style.top = `${rect.bottom + 4}px`;
+  if (typeof listEl.setCssProps === 'function') {
+    listEl.setCssProps({
+      '--pm-suggest-left': `${Math.max(8, rect.left)}px`,
+      '--pm-suggest-width': `${Math.max(220, rect.width)}px`,
+      '--pm-suggest-top': openAbove ? 'auto' : `${rect.bottom + 4}px`,
+      '--pm-suggest-bottom': openAbove ? `${Math.max(8, viewH - rect.top + 4)}px` : 'auto',
+    });
   }
 }
 
@@ -96,15 +94,8 @@ export function attachVaultImageAutocomplete(
   const ensureListEl = (): HTMLElement | null => {
     if (listEl) return listEl;
     const doc = inputEl.ownerDocument;
-    if (!doc?.body) return null;
-    if (typeof doc.body.createDiv === 'function') {
-      listEl = doc.body.createDiv({ cls: 'pm-img-suggest-list pm-img-suggest-portal' });
-    } else if (typeof doc.createElement === 'function') {
-      const el = doc.createElement('div');
-      el.className = 'pm-img-suggest-list pm-img-suggest-portal';
-      doc.body.appendChild(el);
-      listEl = el;
-    }
+    if (!doc?.body || typeof doc.body.createDiv !== 'function') return null;
+    listEl = doc.body.createDiv({ cls: 'pm-img-suggest-list pm-img-suggest-portal' });
     return listEl;
   };
 
@@ -145,27 +136,20 @@ export function attachVaultImageAutocomplete(
 
     const el = ensureListEl();
     if (!el) return;
-    el.empty?.();
-    if (el.children.length > 0) el.textContent = '';
+    el.empty();
 
     isOpen = true;
     activeIndex = 0;
     positionFloatingList(inputEl, el);
 
     currentMatches.forEach((file, idx) => {
-      const item = el.ownerDocument.createElement('div');
-      item.className = `pm-img-suggest-item${idx === activeIndex ? ' is-selected' : ''}`;
-
-      const nameSpan = el.ownerDocument.createElement('span');
-      nameSpan.className = 'pm-img-suggest-name';
-      nameSpan.textContent = file.name;
-      item.appendChild(nameSpan);
+      const item = el.createDiv({
+        cls: `pm-img-suggest-item${idx === activeIndex ? ' is-selected' : ''}`,
+      });
+      item.createSpan({ cls: 'pm-img-suggest-name', text: file.name });
 
       if (file.path && file.path !== file.name) {
-        const pathSpan = el.ownerDocument.createElement('span');
-        pathSpan.className = 'pm-img-suggest-path';
-        pathSpan.textContent = file.path;
-        item.appendChild(pathSpan);
+        item.createSpan({ cls: 'pm-img-suggest-path', text: file.path });
       }
 
       item.onmousedown = (e) => {
@@ -176,7 +160,6 @@ export function attachVaultImageAutocomplete(
         activeIndex = idx;
         updateHighlight();
       };
-      el.appendChild(item);
     });
 
     if (!cleanupDocClick && inputEl.ownerDocument) {
@@ -218,7 +201,7 @@ export function attachVaultImageAutocomplete(
   });
 
   inputEl.addEventListener('blur', () => {
-    setTimeout(() => close(), 150);
+    window.setTimeout(() => close(), 150);
   });
 
   return { close };

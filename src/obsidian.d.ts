@@ -369,6 +369,7 @@ interface HTMLElement {
   addClass(...classes: string[]): void;
   removeClass(...classes: string[]): void;
   setText(val: string | DocumentFragment): void;
+  setCssProps(props: Record<string, string>): void;
   createDiv(o?: DomElementInfo | string): HTMLDivElement;
   createSpan(o?: DomElementInfo | string): HTMLSpanElement;
   createEl<K extends keyof HTMLElementTagNameMap>(

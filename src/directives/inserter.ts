@@ -972,7 +972,7 @@ function renderDirectiveFields(
 
     for (const p of presets) {
       const dot = dotsWrap.createEl('button', {
-        cls: `pm-color-dot${p.value === currentStyle ? ' is-active' : ''}`,
+        cls: `pm-color-dot pm-color-dot--${p.value}${p.value === currentStyle ? ' is-active' : ''}`,
         attr: {
           type: 'button',
           title: t(p.labelKey),
@@ -980,7 +980,6 @@ function renderDirectiveFields(
           'data-color-val': p.value,
         },
       });
-      dot.style.backgroundColor = p.hex;
       dot.onclick = () => {
         state.style = p.value;
         hexInput.value = p.hex;

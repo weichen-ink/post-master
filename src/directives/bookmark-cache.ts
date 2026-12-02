@@ -147,10 +147,10 @@ export async function fetchBookmarkMetadata(
   }
 
   const promise = (async () => {
-    let timer: ReturnType<typeof setTimeout> | null = null;
+    let timer: number | null = null;
     try {
       const timeoutPromise = new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error('Bookmark fetch timeout')), REQUEST_TIMEOUT_MS);
+        timer = window.setTimeout(() => reject(new Error('Bookmark fetch timeout')), REQUEST_TIMEOUT_MS);
       });
 
       const res = await Promise.race([
@@ -165,7 +165,7 @@ export async function fetchBookmarkMetadata(
         timeoutPromise,
       ]);
 
-      if (timer) clearTimeout(timer);
+      if (timer !== null) window.clearTimeout(timer);
 
       if (res.status >= 400 || !res.text) {
         failedRequests.set(trimmed, Date.now());
@@ -188,7 +188,7 @@ export async function fetchBookmarkMetadata(
       await onSaveCache?.();
       return meta;
     } catch {
-      if (timer) clearTimeout(timer);
+      if (timer !== null) window.clearTimeout(timer);
       failedRequests.set(trimmed, Date.now());
       return null;
     } finally {

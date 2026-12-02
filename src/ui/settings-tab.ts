@@ -67,7 +67,7 @@ export class PostMasterSettingTab extends PluginSettingTab {
     }
 
     this.hide();
-    const { containerEl, plugin } = this;
+    const { containerEl } = this;
     containerEl.empty();
     for (const group of this.getSettingDefinitions()) {
       if (group.id === 'about') {

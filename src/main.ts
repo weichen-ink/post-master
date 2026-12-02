@@ -59,7 +59,7 @@ export default class PostMasterPlugin extends Plugin {
   readonly templateUpdater = new TemplateUpdater();
   private settingsTab!: PostMasterSettingTab;
   private ribbonEl: HTMLElement | null = null;
-  private bookmarkSaveTimer: ReturnType<typeof setTimeout> | null = null;
+  private bookmarkSaveTimer: number | null = null;
   private settingsWrite: Promise<void> = Promise.resolve();
 
   get locale(): 'zh' | 'en' {
@@ -104,8 +104,8 @@ export default class PostMasterPlugin extends Plugin {
   }
 
   onunload(): void {
-    if (this.bookmarkSaveTimer) {
-      clearTimeout(this.bookmarkSaveTimer);
+    if (this.bookmarkSaveTimer !== null) {
+      window.clearTimeout(this.bookmarkSaveTimer);
       this.bookmarkSaveTimer = null;
       void this.saveSettings();
     }
@@ -340,10 +340,10 @@ export default class PostMasterPlugin extends Plugin {
   }
 
   private scheduleBookmarkCacheSave(): void {
-    if (this.bookmarkSaveTimer) {
-      clearTimeout(this.bookmarkSaveTimer);
+    if (this.bookmarkSaveTimer !== null) {
+      window.clearTimeout(this.bookmarkSaveTimer);
     }
-    this.bookmarkSaveTimer = setTimeout(() => {
+    this.bookmarkSaveTimer = window.setTimeout(() => {
       this.bookmarkSaveTimer = null;
       void this.saveSettings();
     }, 1000);
