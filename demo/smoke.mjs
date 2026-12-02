@@ -84,7 +84,7 @@ An update from the smoke test.
   assert.equal(remote.status().commits.length, beforeSiteConfig + 1);
   assert.ok(remote.status().files.includes(siteLogo.path));
   assert.equal((await engine.readSiteConfig()).config.language, 'en');
-  assert.equal((await engine.readSiteConfig()).config.footer.copyrightHolder, 'Weichen');
+  assert.equal((await engine.readSiteConfig()).config.author, 'Weichen');
 
   if (builder) {
     await builder.wait();
