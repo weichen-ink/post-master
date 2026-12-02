@@ -156,6 +156,7 @@ export interface SiteConfigData {
     defaultCover: string;
   };
   urlReplacements: Array<{ from: string; to: string }>;
+  disabledUrlReplacements: Array<{ from: string; to: string }>;
   content: {
     heroPost: string;
     homeDefaultView: 'latest' | 'hot' | 'recommended';

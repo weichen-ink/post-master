@@ -77,6 +77,7 @@ export const DEFAULT_SITE_CONFIG: SiteConfigData = {
     defaultCover: '/src/assets/default-covers',
   },
   urlReplacements: [],
+  disabledUrlReplacements: [],
   content: {
     heroPost: '首页.md',
     homeDefaultView: 'latest',

@@ -570,6 +570,7 @@ test('SiteConfigPage auto-fetches remote on open, shows live field diffs, and cl
     author: 'Alice',
     authorZh: '爱丽丝',
     customKeep: 'stay',
+    urlReplacements: [{ from: '/raw/', to: '/pub/' }],
   };
   let remoteSha = 'sha-remote-1';
   let getCount = 0;
@@ -681,6 +682,30 @@ test('SiteConfigPage auto-fetches remote on open, shows live field diffs, and cl
   assert.equal(syncedActions[0].textContent, '重新校对');
   assert.ok(syncedActions[1].classList.contains('pm-hidden'));
   assert.equal(syncedActions[2].disabled, true);
+
+  const replacementToggle = () => {
+    const row = settingTab.containerEl.querySelectorAll('.setting-item')
+      .find((el) => el.querySelector('.setting-item-name')?.textContent.includes('启用网址替换'));
+    return row.querySelector('input');
+  };
+  const toggle = replacementToggle();
+  toggle.checked = false;
+  toggle.onchange();
+  assert.equal(syncedActions[2].disabled, false);
+  await syncedActions[2].onclick();
+  await new Promise((r) => setTimeout(r, 20));
+  assert.deepEqual(remoteJson.urlReplacements, []);
+  assert.deepEqual(remoteJson.disabledUrlReplacements, [{ from: '/raw/', to: '/pub/' }]);
+
+  settingTab.display();
+  settingTab.containerEl.querySelector('.pm-settings-nav-item').onclick();
+  await new Promise((r) => setTimeout(r, 20));
+  const reopened = replacementToggle();
+  assert.equal(reopened.checked, false);
+  reopened.checked = true;
+  reopened.onchange();
+  assert.equal(settingTab.containerEl.querySelectorAll('input')
+    .find((el) => el.getAttribute('aria-label')?.startsWith('原网址片段')).value, '/raw/');
 });
 
 test('Hub button state matrix: unconfigured, local-no-path, local-ready (overrides offline GitHub), and copy-link gating', async () => {

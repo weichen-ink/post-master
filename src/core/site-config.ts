@@ -14,6 +14,7 @@ const listItems: Record<string, Record<string, unknown>> = {
   social: { id: '', name: '', href: '' },
   entries: { href: '', label: '', title: '', description: '' },
   urlReplacements: { from: '', to: '' },
+  disabledUrlReplacements: { from: '', to: '' },
 };
 
 export function normalizeSiteConfig(raw: unknown, fallback: SiteConfigData = defaults) {
@@ -204,11 +205,16 @@ export function diffSiteConfigs(local: SiteConfigData, remote: SiteConfigData): 
   });
   if (!same(normWatermark(local), normWatermark(remote))) diffs.push('watermark');
 
-  const normUrlReplacements = (cfg: SiteConfigData) =>
-    (cfg.urlReplacements ?? [])
+  const normUrlReplacements = (rules: SiteConfigData['urlReplacements']) =>
+    (rules ?? [])
       .filter((r) => Boolean(r.from))
       .map((r) => ({ from: r.from ?? '', to: r.to ?? '' }));
-  if (!same(normUrlReplacements(local), normUrlReplacements(remote))) diffs.push('urlReplacements');
+  if (
+    !same(normUrlReplacements(local.urlReplacements), normUrlReplacements(remote.urlReplacements)) ||
+    !same(normUrlReplacements(local.disabledUrlReplacements), normUrlReplacements(remote.disabledUrlReplacements))
+  ) {
+    diffs.push('urlReplacements');
+  }
 
   const normFooter = (cfg: SiteConfigData) => ({
     startYear: cfg.footer?.startYear ?? 0,

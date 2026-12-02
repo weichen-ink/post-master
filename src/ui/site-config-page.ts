@@ -1164,9 +1164,7 @@ export class SiteConfigPage {
 
     // 9. URL Replacements
     const urlReplaceBox = section('siteCfgSecUrlReplace', '🔁');
-    cfg.urlReplacements = Array.isArray(cfg.urlReplacements) ? cfg.urlReplacements : [];
     let urlReplaceEnabled = cfg.urlReplacements.length > 0;
-    let stashedUrlRules: Array<{ from: string; to: string }> = [];
     let urlReplaceDetailsEl: HTMLElement | null = null;
     let urlReplaceListEl: HTMLElement | null = null;
 
@@ -1217,19 +1215,16 @@ export class SiteConfigPage {
       toggle.setValue(urlReplaceEnabled).onChange((value) => {
         urlReplaceEnabled = value;
         if (value) {
-          if (cfg.urlReplacements.length === 0) {
-            cfg.urlReplacements = stashedUrlRules.length > 0
-              ? stashedUrlRules.map((r) => ({ ...r }))
-              : [{ from: '', to: '' }];
-          }
-          renderUrlReplaceRows();
+          cfg.urlReplacements = cfg.disabledUrlReplacements.length > 0
+            ? cfg.disabledUrlReplacements
+            : [{ from: '', to: '' }];
+          cfg.disabledUrlReplacements = [];
         } else {
-          stashedUrlRules = cfg.urlReplacements
-            .filter((r) => r.from || r.to)
-            .map((r) => ({ ...r }));
+          // Keep the active list empty so existing site templates stop applying these rules.
+          cfg.disabledUrlReplacements = cfg.urlReplacements.filter((r) => r.from || r.to);
           cfg.urlReplacements = [];
-          renderUrlReplaceRows();
         }
+        renderUrlReplaceRows();
         syncUrlReplaceGroup();
         this.onLocalChange();
       })
