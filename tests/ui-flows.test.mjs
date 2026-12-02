@@ -1,6 +1,57 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createMockVault, loadCompiledPlugin } from './helpers/mock-obsidian.mjs';
+import { createMockVault, loadCompiledPlugin, loadInternalTsModule, MockElement } from './helpers/mock-obsidian.mjs';
+
+test('Website settings publish social icon selections and reordered links and cards', async () => {
+  const { SiteConfigPage } = loadInternalTsModule('src/ui/site-config-page.ts');
+  const { normalizeSiteConfig } = loadInternalTsModule('src/core/site-config.ts');
+  const config = normalizeSiteConfig({
+    social: [
+      { id: 'github', name: 'GitHub', href: 'https://github.com/' },
+      { id: 'rss', name: 'RSS', href: '/rss.xml' },
+    ],
+    entries: [
+      { title: 'About', label: 'Site', href: '/about', description: 'About me' },
+      { title: 'Books', label: 'Reading', href: '/books', description: 'My bookshelf' },
+    ],
+  }).config;
+  const target = { key: 'demo/site', mode: 'github', label: 'demo/site' };
+  let published;
+  const plugin = {
+    app: createMockVault({}),
+    locale: 'en',
+    settings: { siteConfigDrafts: { [target.key]: { config, baseline: config, hasBaseline: true } } },
+    saveSettings: async () => {},
+    t: (key) => key,
+    syncEngine: {
+      getSiteConfigTarget: () => target,
+      readSiteConfig: async () => ({ config, sha: 'original' }),
+      writeSiteConfig: async (value) => { published = value; },
+    },
+  };
+  const content = new MockElement('div');
+  const page = new SiteConfigPage(content, plugin);
+  page.open();
+  await new Promise(setImmediate);
+
+  const moveButtons = () => content.querySelectorAll('.pm-link-move-btn');
+  assert.deepEqual(moveButtons().map((button) => button.disabled), [true, false, false, true, true, false, false, true]);
+  moveButtons()[1].onclick(); // GitHub down
+  moveButtons()[6].onclick(); // Books up
+  const firstIconPicker = content.querySelector('.pm-social-icon-picker');
+  const wechat = firstIconPicker.querySelectorAll('.pm-social-icon-option')
+    .find((button) => button.textContent === 'WeChat');
+  assert.match(wechat.querySelector('.pm-social-icon-glyph').style.maskImage, /^url\("data:image\/svg\+xml,/);
+  wechat.onclick();
+  assert.equal(firstIconPicker.querySelector('.pm-social-icon-name').textContent, 'WeChat');
+  const fields = content.querySelectorAll('.pm-site-cfg-diff-chip').map((chip) => chip.textContent);
+  assert.deepEqual(fields, ['siteCfgSecSocial', 'siteCfgSecEntries']);
+  content.querySelector('.pm-site-cfg-actions').querySelector('button.mod-cta').onclick();
+  await new Promise(setImmediate);
+  assert.deepEqual(published.social, [{ ...config.social[1], id: 'wechat' }, config.social[0]]);
+  assert.deepEqual(published.entries, [...config.entries].reverse());
+  page.dispose();
+});
 
 test('Compiled main.js loads on Mobile (zero Node fs/path requires), navigates Hub -> Stats/Settings, and handles Share prompt', async () => {
   const openedModals = [];

@@ -12,6 +12,7 @@ import type { TranslationKey } from '../i18n';
 import type PostMasterPlugin from '../main';
 import type { SiteConfigData, SiteConfigDraft } from '../types';
 import { settingRow, settingsSection } from './settings-layout';
+import { createSocialIconPicker } from './social-icon-picker';
 
 const DIFF_FIELD_LABELS: Record<SiteConfigDiffField, TranslationKey> = {
   title: 'siteCfgSiteTitle',
@@ -60,6 +61,8 @@ export class SiteConfigPage {
   private recheckBtn: HTMLButtonElement | null = null;
   private secondaryBtn: HTMLButtonElement | null = null;
   private primaryBtn: HTMLButtonElement | null = null;
+  private uploadBtn: HTMLButtonElement | null = null;
+  private buildBtn: HTMLButtonElement | null = null;
   private fieldsEl: HTMLFieldSetElement | null = null;
 
   constructor(
@@ -224,6 +227,8 @@ export class SiteConfigPage {
         this.primaryBtn.disabled = this.busy;
       }
     }
+    if (this.uploadBtn) this.uploadBtn.disabled = this.primaryBtn?.disabled ?? true;
+    if (this.buildBtn) this.buildBtn.disabled = this.busy || this.syncing;
   }
 
   private async syncWithRemote(autoOnOpen = false): Promise<void> {
@@ -355,7 +360,7 @@ export class SiteConfigPage {
     return '/' + asset.path;
   }
 
-  private async publish(): Promise<void> {
+  private async publish(deferBuild = false): Promise<void> {
     await this.saveDraft();
     if (!this.target || this.isClosed) return;
     const { mode, key } = this.target;
@@ -433,7 +438,7 @@ export class SiteConfigPage {
     }
     if (this.isClosed) return;
 
-    await engine.writeSiteConfig(publishConfig, mode, current.sha, key, assets);
+    await engine.writeSiteConfig(publishConfig, mode, current.sha, key, assets, deferBuild);
     const syncedSnapshot = normalizeSiteConfig(publishConfig).config;
     this.draft = {
       config: syncedSnapshot,
@@ -450,7 +455,9 @@ export class SiteConfigPage {
 
     await this.saveDraft();
     if (this.isClosed) return;
-    const statusKey: TranslationKey = mode === 'github' ? 'siteCfgSaved' : 'siteCfgSavedLocal';
+    const statusKey: TranslationKey = mode === 'local'
+      ? 'siteCfgSavedLocal'
+      : deferBuild ? 'siteCfgUploaded' : 'siteCfgSaved';
     this.customNotice = { tone: 'synced', text: this.plugin.t(statusKey) };
     this.renderEditor();
     new Notice(this.plugin.t(statusKey));
@@ -506,6 +513,43 @@ export class SiteConfigPage {
       setIcon(btn, 'x');
       btn.onclick = onClick;
       return btn;
+    };
+    const createLinkRowActions = <T>(
+      rowEl: HTMLElement,
+      listEl: HTMLElement,
+      items: T[],
+      index: number,
+      renderRows: () => void
+    ) => {
+      const actions = rowEl.createDiv({ cls: 'pm-link-row-actions' });
+      for (const [offset, icon, key] of [
+        [-1, 'arrow-up', 'insMoveUpTip'],
+        [1, 'arrow-down', 'insMoveDownTip'],
+      ] as const) {
+        const label = t(key);
+        const button = actions.createEl('button', {
+          cls: 'pm-link-move-btn',
+          attr: { type: 'button', 'aria-label': label, title: label },
+        });
+        setIcon(button, icon);
+        const nextIndex = index + offset;
+        button.disabled = nextIndex < 0 || nextIndex >= items.length;
+        button.onclick = () => {
+          if (button.disabled) return;
+          [items[index], items[nextIndex]] = [items[nextIndex], items[index]];
+          renderRows();
+          this.onLocalChange();
+
+          const moveButtons = listEl.children[nextIndex].querySelectorAll<HTMLButtonElement>('.pm-link-move-btn');
+          const focused = moveButtons[offset === -1 ? 0 : 1];
+          (focused.disabled ? moveButtons[offset === -1 ? 1 : 0] : focused).focus();
+        };
+      }
+      createDeleteIconBtn(actions, () => {
+        items.splice(index, 1);
+        renderRows();
+        this.onLocalChange();
+      });
     };
     const row = (parent: HTMLElement, emoji: string, name: TranslationKey, description?: TranslationKey) =>
       settingRow(parent, emoji, t(name), description ? t(description) : undefined);
@@ -682,23 +726,17 @@ export class SiteConfigPage {
 
     // 4. Social Links
     const socialBox = section('siteCfgSecSocial', '🔗');
+    socialBox.addClass('pm-social-links-section');
     const socialListEl = socialBox.createDiv({ cls: 'pm-dynamic-list pm-settings-dynamic-list' });
 
     const renderSocialRows = () => {
       socialListEl.empty();
       cfg.social.forEach((s, idx) => {
         const itemRow = socialListEl.createDiv({ cls: 'pm-inline-grid-row is-three' });
-        const idInput = itemRow.createEl('input', {
-          type: 'text',
-          cls: 'pm-form-input',
-          value: s.id,
-          placeholder: t('siteCfgSocialIdPlaceholder'),
-          attr: { 'aria-label': t('siteCfgSocialIdPlaceholder') },
-        });
-        idInput.oninput = () => {
-          s.id = idInput.value.trim();
+        createSocialIconPicker(itemRow, s.id, this.plugin.locale, t('siteCfgSocialIcon'), (id) => {
+          s.id = id;
           this.onLocalChange();
-        };
+        });
 
         const nameInput = itemRow.createEl('input', {
           type: 'text',
@@ -724,11 +762,7 @@ export class SiteConfigPage {
           this.onLocalChange();
         };
 
-        createDeleteIconBtn(itemRow, () => {
-          cfg.social.splice(idx, 1);
-          renderSocialRows();
-          this.onLocalChange();
-        });
+        createLinkRowActions(itemRow, socialListEl, cfg.social, idx, renderSocialRows);
       });
     };
     renderSocialRows();
@@ -740,13 +774,14 @@ export class SiteConfigPage {
 
     // 5. Featured Entries
     const entryBox = section('siteCfgSecEntries', '✨');
-    const entryListEl = entryBox.createDiv({ cls: 'pm-dynamic-list pm-settings-dynamic-list' });
+    entryBox.addClass('pm-featured-card-section');
+    const entryListEl = entryBox.createDiv({ cls: 'pm-settings-dynamic-list pm-featured-card-grid' });
 
     const renderEntryRows = () => {
       entryListEl.empty();
       cfg.entries.forEach((en, idx) => {
-        const cardWrap = entryListEl.createDiv({ cls: 'pm-subcard-row' });
-        const top = cardWrap.createDiv({ cls: 'pm-inline-grid-row' });
+        const cardWrap = entryListEl.createDiv({ cls: 'pm-featured-card' });
+        const top = cardWrap.createDiv({ cls: 'pm-featured-card-header' });
         const tagInput = top.createEl('input', {
           type: 'text',
           cls: 'pm-form-input',
@@ -759,9 +794,11 @@ export class SiteConfigPage {
           this.onLocalChange();
         };
 
-        const titleInput = top.createEl('input', {
+        createLinkRowActions(top, entryListEl, cfg.entries, idx, renderEntryRows);
+
+        const titleInput = cardWrap.createEl('input', {
           type: 'text',
-          cls: 'pm-form-input',
+          cls: 'pm-form-input pm-featured-card-title',
           value: en.title,
           placeholder: t('siteCfgEntryTitlePlaceholder'),
           attr: { 'aria-label': t('siteCfgEntryTitlePlaceholder') },
@@ -771,26 +808,18 @@ export class SiteConfigPage {
           this.onLocalChange();
         };
 
-        createDeleteIconBtn(top, () => {
-          cfg.entries.splice(idx, 1);
-          renderEntryRows();
-          this.onLocalChange();
-        });
-
-        const bottom = cardWrap.createDiv({ cls: 'pm-inline-grid-row is-two' });
-        const descInput = bottom.createEl('input', {
-          type: 'text',
-          cls: 'pm-form-input',
+        const descInput = cardWrap.createEl('textarea', {
+          cls: 'pm-form-input pm-featured-card-description',
           value: en.description,
           placeholder: t('siteCfgEntryDescPlaceholder'),
-          attr: { 'aria-label': t('siteCfgEntryDescPlaceholder') },
+          attr: { 'aria-label': t('siteCfgEntryDescPlaceholder'), rows: '3' },
         });
         descInput.oninput = () => {
           en.description = descInput.value;
           this.onLocalChange();
         };
 
-        const hrefInput = bottom.createEl('input', {
+        const hrefInput = cardWrap.createEl('input', {
           type: 'text',
           cls: 'pm-form-input',
           value: en.href,
@@ -1286,6 +1315,7 @@ export class SiteConfigPage {
     });
 
     const htmlRow = row(footer, '🧩', 'siteCfgCustomHtml');
+    htmlRow.settingEl.addClass('pm-settings-html-row');
     const htmlArea = htmlRow.controlEl.createEl('textarea', {
       cls: 'pm-settings-html',
       attr: { 'aria-label': t('siteCfgCustomHtml') },
@@ -1297,7 +1327,11 @@ export class SiteConfigPage {
     };
 
     // Toolbar Action Buttons
-    const run = async (action: () => Promise<void>, pending: TranslationKey) => {
+    const run = async (
+      action: () => Promise<void>,
+      pending: TranslationKey,
+      failure: TranslationKey = 'siteCfgSaveError'
+    ) => {
       if (this.busy) return;
       this.busy = true;
       this.customNotice = { tone: 'neutral', text: t(pending) };
@@ -1308,7 +1342,7 @@ export class SiteConfigPage {
         const detail = error instanceof Error ? error.message : String(error);
         this.customNotice = {
           tone: 'error',
-          text: [t('siteCfgSaveError'), detail].filter(Boolean).join(' '),
+          text: [t(failure), detail].filter(Boolean).join(' '),
         };
       } finally {
         this.busy = false;
@@ -1319,6 +1353,29 @@ export class SiteConfigPage {
     this.recheckBtn = null;
     this.secondaryBtn = null;
     this.primaryBtn = null;
+    this.uploadBtn = null;
+    this.buildBtn = null;
+
+    if (this.target?.mode === 'github') {
+      const { key } = this.target;
+      const deployment = section('siteCfgSecDeployment', '🚀');
+      row(deployment, '📤', 'siteCfgUpload', 'siteCfgUploadDesc').addButton((button) => {
+        this.uploadBtn = button.setButtonText(t('siteCfgUpload')).onClick(() =>
+          void run(() => this.publish(true), 'siteCfgSaving')
+        ).buttonEl;
+      });
+      row(deployment, '▶️', 'siteCfgBuild', 'siteCfgBuildDesc').addButton((button) => {
+        this.buildBtn = button.setButtonText(t('siteCfgBuild')).onClick(() =>
+          void run(async () => {
+            const sha = await this.plugin.syncEngine.triggerSiteBuild(key);
+            if (this.isClosed) return;
+            const text = t('siteCfgBuildRequested', { sha: sha.slice(0, 7) });
+            this.customNotice = { tone: 'synced', text };
+            new Notice(text);
+          }, 'siteCfgBuildStarting', 'siteCfgBuildError')
+        ).buttonEl;
+      });
+    }
 
     if (this.target) {
       const recheckBtn = btnRow.createEl('button', {

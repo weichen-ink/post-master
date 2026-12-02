@@ -142,3 +142,16 @@ test('Site config and uploaded images are committed together after checking the 
   assert.deepEqual(remote.snapshot().get(path), Buffer.from(bytes));
   assert.deepEqual(JSON.parse(remote.snapshot().get('site.config.json')), config);
 });
+
+test('Manual build advances the publishing branch without changing site files', async () => {
+  const { remote, requests, client } = setup();
+  const before = remote.snapshot();
+  const previous = remote.head;
+  const sha = await client.triggerSiteBuild();
+
+  assert.notEqual(sha, previous);
+  assert.equal(remote.head, sha);
+  assert.deepEqual(remote.snapshot(), before);
+  assert.match(remote.status().commits[0].message, /^chore\(deploy\): build site$/);
+  assert.deepEqual(requests.filter(({ method }) => method !== 'GET').map(({ method }) => method), ['POST', 'PATCH']);
+});

@@ -645,7 +645,7 @@ export class GitHubApiClient {
     message: string,
     onProgress?: ProgressReporter
   ): Promise<{ commitSha: string }> {
-    const { commitSha: initialCommitSha, treeSha: initialTreeSha } = snapshot;
+    const { treeSha: initialTreeSha } = snapshot;
     for (const up of uploads) {
       if (up.byteLength > MAX_GITHUB_BLOB_BYTES) {
         throw new Error(
@@ -654,7 +654,7 @@ export class GitHubApiClient {
       }
     }
     if (uploads.length === 0 && safeDeletes.length === 0) {
-      return { commitSha: initialCommitSha };
+      return { commitSha: snapshot.commitSha };
     }
 
     const totalChunks = Math.max(
@@ -743,13 +743,24 @@ export class GitHubApiClient {
     }
 
     // 3. Create one atomic commit and advance branch ref once
+    const commitSha = await this.advanceBranch(snapshot.commitSha, currentTreeSha, message);
+    onProgress?.(completedOps + 1, totalOps, 'Commit');
+    return { commitSha };
+  }
+
+  async triggerSiteBuild(): Promise<string> {
+    const { commitSha, treeSha } = await this.getBranchHead();
+    return this.advanceBranch(commitSha, treeSha, 'chore(deploy): build site');
+  }
+
+  private async advanceBranch(parentSha: string, treeSha: string, message: string): Promise<string> {
     const newCommitRes = await this.request<{ sha: string }>(
       'POST',
       `/repos/${encodeURIComponent(this.owner)}/${encodeURIComponent(this.repo)}/git/commits`,
       {
         message,
-        tree: currentTreeSha,
-        parents: [initialCommitSha],
+        tree: treeSha,
+        parents: [parentSha],
       }
     );
 
@@ -758,13 +769,11 @@ export class GitHubApiClient {
       `/repos/${encodeURIComponent(this.owner)}/${encodeURIComponent(this.repo)}/git/refs/heads/${this.encodeBranchRef()}`,
       {
         sha: newCommitRes.json.sha,
+        force: false,
       }
     );
 
-    completedOps++;
-    onProgress?.(completedOps, totalOps, 'Commit');
-
-    return { commitSha: newCommitRes.json.sha };
+    return newCommitRes.json.sha;
   }
 
   async readRepositoryFile(

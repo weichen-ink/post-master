@@ -1290,15 +1290,114 @@ button.pm-hub-card:not(:disabled):hover .pm-hub-card-icon {
   align-items: center;
 }
 
-.pm-inline-grid-row.is-two {
-  grid-template-columns: 1fr 1.4fr;
-}
-
 .pm-inline-grid-row.is-three {
-  grid-template-columns: 0.8fr 1fr 1.4fr auto;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr) minmax(0, 1.3fr) auto;
 }
 
-.pm-icon-del-btn {
+.pm-social-links-section.pm-settings-section {
+  overflow: visible;
+}
+
+.pm-social-icon-picker {
+  position: relative;
+  min-width: 0;
+  font-size: var(--font-ui-small, 14px);
+}
+
+.pm-social-icon-picker[open] {
+  z-index: 2;
+}
+
+.pm-social-icon-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 5px 8px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 6px;
+  background: var(--background-primary);
+  cursor: pointer;
+  list-style: none;
+}
+
+.pm-social-icon-summary::-webkit-details-marker {
+  display: none;
+}
+
+.pm-social-icon-summary::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  margin-inline-start: auto;
+  margin-inline-end: 2px;
+  border: solid var(--text-muted);
+  border-width: 0 1px 1px 0;
+  transform: translateY(-2px) rotate(45deg);
+  flex: none;
+}
+
+.pm-social-icon-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pm-social-icon-glyph {
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+  background-color: currentColor;
+  mask: no-repeat center / contain;
+}
+
+.pm-social-icon-options {
+  position: absolute;
+  inset-block-start: calc(100% + 4px);
+  inset-inline-start: 0;
+  box-sizing: border-box;
+  width: max(100%, 208px);
+  max-height: 240px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 8px;
+  padding: 4px;
+  background: var(--background-primary);
+  box-shadow: var(--shadow-s);
+}
+
+.pm-settings button.pm-social-icon-option {
+  display: flex;
+  justify-content: flex-start;
+  align-items: center;
+  text-align: start;
+  gap: 8px;
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-normal);
+  cursor: pointer;
+}
+
+.pm-settings button.pm-social-icon-option:is(:hover, :focus-visible, [aria-current='true']) {
+  background: var(--background-modifier-hover);
+}
+
+.pm-link-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  justify-self: end;
+}
+
+.pm-icon-del-btn,
+.pm-link-move-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1319,19 +1418,68 @@ button.pm-hub-card:not(:disabled):hover .pm-hub-card-icon {
   color: var(--text-error, #dc2626);
 }
 
-.pm-icon-del-btn svg {
+.pm-link-move-btn:hover:not(:disabled) {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+.pm-link-move-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.pm-icon-del-btn svg,
+.pm-link-move-btn svg {
   width: 14px;
   height: 14px;
 }
 
-.pm-subcard-row {
-  padding: 8px;
-  border-radius: 8px;
+.pm-featured-card-section {
+  container: pm-featured-cards / inline-size;
+}
+
+.pm-featured-card-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+@container pm-featured-cards (min-width: 500px) {
+  .pm-featured-card-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.pm-featured-card {
+  min-width: 0;
+  padding: 12px;
+  border-radius: 10px;
   background: var(--background-primary);
   border: 1px solid var(--background-modifier-border);
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 8px;
+}
+
+.pm-featured-card-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.pm-settings-section .pm-featured-card input[type='text'] {
+  width: 100%;
+}
+
+.pm-featured-card-title {
+  font-weight: 600;
+}
+
+.pm-featured-card-description {
+  min-height: 4.5em;
+  resize: vertical;
 }
 
 /* ── Settings Tab ── */
@@ -1471,9 +1619,21 @@ button.pm-hub-card:not(:disabled):hover .pm-hub-card-icon {
   height: 14px;
 }
 
+.pm-settings .pm-settings-section > .pm-settings-html-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+
+.pm-settings-html-row .setting-item-control {
+  width: 100%;
+}
+
 .pm-settings-html {
-  max-width: 100%;
-  min-height: 72px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 160px;
+  resize: vertical;
   font-family: var(--font-monospace);
 }
 

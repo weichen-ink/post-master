@@ -575,6 +575,7 @@ test('SiteConfigPage auto-fetches remote on open, shows live field diffs, and cl
   let remoteSha = 'sha-remote-1';
   let getCount = 0;
   let putCount = 0;
+  let commitMessage;
 
   const { PluginClass } = loadCompiledPlugin({
     language: 'zh',
@@ -595,6 +596,7 @@ test('SiteConfigPage auto-fetches remote on open, shows live field diffs, and cl
         if (method === 'PUT') {
           putCount++;
           const parsed = JSON.parse(body);
+          commitMessage = parsed.message;
           remoteJson = JSON.parse(Buffer.from(parsed.content, 'base64').toString('utf8'));
           remoteSha = `sha-remote-${putCount + 1}`;
           return { status: 200, headers: {}, json: { content: { sha: remoteSha } }, text: '' };
@@ -691,9 +693,12 @@ test('SiteConfigPage auto-fetches remote on open, shows live field diffs, and cl
   const toggle = replacementToggle();
   toggle.checked = false;
   toggle.onchange();
-  assert.equal(syncedActions[2].disabled, false);
-  await syncedActions[2].onclick();
+  const upload = settingTab.containerEl.querySelectorAll('button')
+    .find((el) => el.textContent === '仅上传配置');
+  assert.equal(upload.disabled, false);
+  upload.onclick();
   await new Promise((r) => setTimeout(r, 20));
+  assert.match(commitMessage, /\[skip ci\]$/);
   assert.deepEqual(remoteJson.urlReplacements, []);
   assert.deepEqual(remoteJson.disabledUrlReplacements, [{ from: '/raw/', to: '/pub/' }]);
 

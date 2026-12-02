@@ -699,7 +699,8 @@ export class PostMasterSyncEngine {
     preferredMode?: 'github' | 'local',
     expectedSha?: string | null,
     expectedTarget?: string,
-    assets: SiteAsset[] = []
+    assets: SiteAsset[] = [],
+    deferBuild = false
   ): Promise<void> {
     const mode = preferredMode || this.getActiveMode();
     if (!mode) throw new Error('No publishing target configured');
@@ -708,7 +709,7 @@ export class PostMasterSyncEngine {
       throw new Error('The publishing target changed. Reopen website settings and try again.');
     }
 
-    const message = 'chore(config): update site.config.json via Post Master';
+    const message = 'chore(config): update site.config.json via Post Master' + (deferBuild ? ' [skip ci]' : '');
     await this.runExclusiveSync(async () => {
       if (target.client) {
         if (assets.length) {
@@ -720,6 +721,17 @@ export class PostMasterSyncEngine {
         await target.local!.writeSiteConfigWithAssets(SITE_CONFIG_PATH, config, assets, expectedSha);
       }
       this.cacheSiteLinks(target.key, config);
+    });
+  }
+
+  async triggerSiteBuild(expectedTarget: string): Promise<string> {
+    return this.runExclusiveSync(async () => {
+      if (this.getActiveMode() !== 'github') throw new Error('No GitHub publishing target configured.');
+      const target = this.getTarget('github');
+      if (target.key !== expectedTarget) {
+        throw new Error('The publishing target changed. Reopen website settings and try again.');
+      }
+      return target.client!.triggerSiteBuild();
     });
   }
 
