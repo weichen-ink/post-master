@@ -2,10 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createMockVault, loadCompiledPlugin, loadInternalTsModule, MockElement } from './helpers/mock-obsidian.mjs';
 
-test('Website settings publish social icon selections and reordered links and cards', async () => {
+test('Website settings publish social icon selections and reordered navigation, links and cards', async () => {
   const { SiteConfigPage } = loadInternalTsModule('src/ui/site-config-page.ts');
   const { normalizeSiteConfig } = loadInternalTsModule('src/core/site-config.ts');
   const config = normalizeSiteConfig({
+    navigation: {
+      header: [
+        { label: 'Home', href: '/', exact: true },
+        { label: 'Books', href: '/books' },
+      ],
+    },
     social: [
       { id: 'github', name: 'GitHub', href: 'https://github.com/' },
       { id: 'rss', name: 'RSS', href: '/rss.xml' },
@@ -34,10 +40,14 @@ test('Website settings publish social icon selections and reordered links and ca
   page.open();
   await new Promise(setImmediate);
 
-  const moveButtons = () => content.querySelectorAll('.pm-link-move-btn');
-  assert.deepEqual(moveButtons().map((button) => button.disabled), [true, false, false, true, true, false, false, true]);
-  moveButtons()[1].onclick(); // GitHub down
-  moveButtons()[6].onclick(); // Books up
+  const [navList, socialList, entriesList] = content.querySelectorAll('.pm-settings-dynamic-list');
+  const moveButtons = (list) => list.querySelectorAll('.pm-link-move-btn');
+  for (const list of [navList, socialList, entriesList]) {
+    assert.deepEqual(moveButtons(list).map((button) => button.disabled), [true, false, false, true]);
+  }
+  moveButtons(navList)[1].onclick(); // Home down
+  moveButtons(socialList)[1].onclick(); // GitHub down
+  moveButtons(entriesList)[2].onclick(); // Books up
   const firstIconPicker = content.querySelector('.pm-social-icon-picker');
   const wechat = firstIconPicker.querySelectorAll('.pm-social-icon-option')
     .find((button) => button.textContent === 'WeChat');
@@ -45,9 +55,10 @@ test('Website settings publish social icon selections and reordered links and ca
   wechat.onclick();
   assert.equal(firstIconPicker.querySelector('.pm-social-icon-name').textContent, 'WeChat');
   const fields = content.querySelectorAll('.pm-site-cfg-diff-chip').map((chip) => chip.textContent);
-  assert.deepEqual(fields, ['siteCfgSecSocial', 'siteCfgSecEntries']);
+  assert.deepEqual(fields, ['siteCfgSecNav', 'siteCfgSecSocial', 'siteCfgSecEntries']);
   content.querySelector('.pm-site-cfg-actions').querySelector('button.mod-cta').onclick();
   await new Promise(setImmediate);
+  assert.deepEqual(published.navigation.header, [...config.navigation.header].reverse());
   assert.deepEqual(published.social, [{ ...config.social[1], id: 'wechat' }, config.social[0]]);
   assert.deepEqual(published.entries, [...config.entries].reverse());
   page.dispose();

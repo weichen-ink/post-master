@@ -1,7 +1,8 @@
-import { getSocialIcon, LINK_ICON, SOCIAL_ICONS, type SocialIcon } from '../social-icons';
+import { DEFAULT_SOCIAL_ICON_VIEW_BOX, getSocialIcon, LINK_ICON, SOCIAL_ICONS, type SocialIcon } from '../social-icons';
 
 function showGlyph(element: HTMLElement, icon: SocialIcon): void {
-  const image = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="${icon.path}"/></svg>`;
+  const { path, viewBox = DEFAULT_SOCIAL_ICON_VIEW_BOX } = icon;
+  const image = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}"><path d="${path}"/></svg>`;
   element.style.maskImage = `url("data:image/svg+xml,${encodeURIComponent(image)}")`;
 }
 

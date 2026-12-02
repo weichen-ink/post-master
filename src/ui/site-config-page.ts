@@ -710,11 +710,7 @@ export class SiteConfigPage {
           this.onLocalChange();
         };
 
-        createDeleteIconBtn(itemRow, () => {
-          cfg.navigation.header.splice(idx, 1);
-          renderNavRows();
-          this.onLocalChange();
-        });
+        createLinkRowActions(itemRow, navListEl, cfg.navigation.header, idx, renderNavRows);
       });
     };
     renderNavRows();
