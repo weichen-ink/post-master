@@ -45,6 +45,8 @@ test('Website settings publish reordered links and cards without changing URL ru
   await new Promise(setImmediate);
 
   const [navList, socialList, entriesList, replacementsList] = content.querySelectorAll('.pm-settings-dynamic-list');
+  assert.ok(navList.classList.contains('pm-link-card-list'));
+  assert.equal(navList.querySelectorAll('.pm-nav-link-row').length, 2);
   const moveButtons = (list) => list.querySelectorAll('.pm-link-move-btn');
   for (const list of [navList, socialList, entriesList]) {
     assert.deepEqual(moveButtons(list).map((button) => button.disabled), [true, false, false, true]);
@@ -54,6 +56,8 @@ test('Website settings publish reordered links and cards without changing URL ru
   moveButtons(entriesList)[2].onclick(); // Books up
   assert.equal(moveButtons(replacementsList).length, 0);
   assert.equal(replacementsList.querySelectorAll('.pm-icon-del-btn').length, 2);
+  assert.equal(replacementsList.querySelector('label.pm-url-rule-source').textContent, 'siteCfgUrlReplaceFrom');
+  assert.equal(replacementsList.querySelector('label.pm-url-rule-target').textContent, 'siteCfgUrlReplaceTo');
   const replacement = replacementsList.querySelectorAll('.pm-url-rule-to')[1];
   replacement.value = '/media/';
   replacement.oninput();
@@ -241,7 +245,7 @@ test('Compiled main.js loads on Mobile (zero Node fs/path requires), navigates H
   openedModals.at(-1).close();
   toolRows[1].onkeydown({ target: toolRows[1], key: 'Enter', preventDefault() {} });
   await new Promise(setImmediate);
-  assert.equal(settingsCloses, 2);
+  assert.equal(settingsCloses, 0);
   const log = openedModals.at(-1).contentEl;
   assert.match(log.textContent, /更新网站设置.*失败.*发布笔记.*成功/);
   let copied = '';

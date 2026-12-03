@@ -497,7 +497,7 @@ export class SiteConfigPage {
       btn.onclick = onClick;
       return btn;
     };
-    const createDeleteIconBtn = (parent: HTMLElement, onClick: () => void) => {
+    const createDeleteIconBtn = (parent: HTMLElement, onClick: () => void, icon = 'x') => {
       const btn = parent.createEl('button', {
         cls: 'pm-icon-del-btn',
         attr: {
@@ -506,7 +506,7 @@ export class SiteConfigPage {
           title: t('siteCfgRemoveItem'),
         },
       });
-      setIcon(btn, 'x');
+      setIcon(btn, icon);
       btn.onclick = onClick;
       return btn;
     };
@@ -676,7 +676,7 @@ export class SiteConfigPage {
 
     // 3. Header Navigation
     const navBox = section('siteCfgSecNav', '🧭');
-    const navListEl = navBox.createDiv({ cls: 'pm-dynamic-list pm-settings-dynamic-list' });
+    const navListEl = navBox.createDiv({ cls: 'pm-dynamic-list pm-settings-dynamic-list pm-link-card-list' });
 
     const renderNavRows = () => {
       navListEl.empty();
@@ -719,7 +719,7 @@ export class SiteConfigPage {
     // 4. Social Links
     const socialBox = section('siteCfgSecSocial', '🔗');
     socialBox.addClass('pm-social-links-section');
-    const socialListEl = socialBox.createDiv({ cls: 'pm-dynamic-list pm-settings-dynamic-list pm-social-link-list' });
+    const socialListEl = socialBox.createDiv({ cls: 'pm-dynamic-list pm-settings-dynamic-list pm-link-card-list' });
 
     const renderSocialRows = () => {
       socialListEl.empty();
@@ -844,7 +844,7 @@ export class SiteConfigPage {
     };
 
     const currentProvider = comments.enabled ? (comments.provider || 'artalk') : 'off';
-    row(commentsBox, '💬', 'siteCfgCommentsProvider').addDropdown((select) =>
+    row(commentsBox, '🔌', 'siteCfgCommentsProvider').addDropdown((select) =>
       select
         .addOption('off', t('siteCfgCommentsOff'))
         .addOption('artalk', 'Artalk')
@@ -1195,12 +1195,13 @@ export class SiteConfigPage {
       listEl.empty();
       cfg.urlReplacements.forEach((rule, idx) => {
         const itemRow = listEl.createDiv({ cls: 'pm-inline-grid-row pm-url-rule-row' });
-        const fromInput = itemRow.createEl('input', {
+        const fromField = itemRow.createEl('label', { cls: 'pm-url-rule-field pm-url-rule-source' });
+        fromField.createSpan({ cls: 'pm-form-label', text: t('siteCfgUrlReplaceFrom') });
+        const fromInput = fromField.createEl('input', {
           type: 'text',
           cls: 'pm-form-input pm-url-rule-from',
           value: rule.from,
-          placeholder: t('siteCfgUrlReplaceFromPlaceholder'),
-          attr: { 'aria-label': t('siteCfgUrlReplaceFromPlaceholder') },
+          placeholder: '/raw/',
         });
         fromInput.oninput = () => {
           rule.from = fromInput.value;
@@ -1209,12 +1210,13 @@ export class SiteConfigPage {
 
         const direction = itemRow.createSpan({ cls: 'pm-url-rule-direction', attr: { 'aria-hidden': 'true' } });
         setIcon(direction, 'arrow-right');
-        const toInput = itemRow.createEl('input', {
+        const toField = itemRow.createEl('label', { cls: 'pm-url-rule-field pm-url-rule-target' });
+        toField.createSpan({ cls: 'pm-form-label', text: t('siteCfgUrlReplaceTo') });
+        const toInput = toField.createEl('input', {
           type: 'text',
           cls: 'pm-form-input pm-url-rule-to',
           value: rule.to,
-          placeholder: t('siteCfgUrlReplaceToPlaceholder'),
-          attr: { 'aria-label': t('siteCfgUrlReplaceToPlaceholder') },
+          placeholder: '/pub/',
         });
         toInput.oninput = () => {
           rule.to = toInput.value;
@@ -1225,7 +1227,7 @@ export class SiteConfigPage {
           cfg.urlReplacements.splice(idx, 1);
           renderUrlReplaceRows();
           this.onLocalChange();
-        });
+        }, 'trash-2');
       });
     };
 

@@ -2,6 +2,18 @@
 
 版本号按十进制进位。`1.1.9` 的下一次补丁更新使用 `1.2.0`，`1.9.9` 的下一次补丁更新使用 `2.0.0`。
 
+## 1.2.2 · 2026-12-03
+
+- 顶部导航按链接分卡片，评论服务商使用独立名称和图标。
+- 网址替换明确标注原网址片段和替换内容，按栏宽调整排列。
+- 工作台和操作日志直接在设置页上方打开。
+
+### English summary
+
+- Group header navigation links into cards and give the comment provider its own label and icon.
+- Label URL replacement fields and adapt their layout to the available width.
+- Open the workspace and operation logs over the settings page.
+
 ## 1.2.1 · 2026-12-03
 
 - 统计服务使用独立图标，便于与访客统计分组区分。

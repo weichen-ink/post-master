@@ -1310,26 +1310,40 @@ button.pm-hub-card:not(:disabled):hover .pm-hub-card-icon {
 }
 
 .pm-nav-link-row {
-  grid-template-columns: clamp(3.75rem, 19%, 7rem) minmax(0, 14rem) auto;
+  grid-template-columns: minmax(3.75rem, 19%) minmax(0, 1fr) auto;
   column-gap: 6px;
-  justify-content: start;
 }
 
 .pm-social-link-row {
   grid-template-columns: auto minmax(0, 9rem) minmax(0, 1fr) auto;
 }
 
-.pm-social-link-list {
+.pm-link-card-list {
   gap: 12px;
 }
 
 .pm-url-rule-row {
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto;
+  align-items: end;
+}
+
+.pm-url-rule-field {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+
+.pm-url-rule-row > .pm-url-rule-direction,
+.pm-url-rule-row > .pm-icon-del-btn {
+  margin-block-end: 3px;
 }
 
 .pm-url-rule-direction {
   display: inline-flex;
   color: var(--text-muted);
+  justify-content: center;
+  align-items: center;
+  min-height: 28px;
 }
 
 .pm-url-rule-direction svg {
@@ -1492,6 +1506,8 @@ button.pm-hub-card:not(:disabled):hover .pm-hub-card-icon {
 }
 
 .pm-featured-card,
+.pm-nav-link-row,
+.pm-url-rule-row,
 .pm-social-link-row {
   min-width: 0;
   padding: 12px;
@@ -1542,21 +1558,21 @@ button.pm-hub-card:not(:disabled):hover .pm-hub-card-icon {
   .pm-social-link-row > .pm-link-row-actions {
     grid-area: 1 / 3;
   }
-
-  .pm-url-rule-row {
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    grid-template-areas: "direction from delete" "direction to .";
-    row-gap: 6px;
-  }
-
-  .pm-url-rule-from { grid-area: from; }
-  .pm-url-rule-to { grid-area: to; }
-  .pm-url-rule-row > .pm-icon-del-btn { grid-area: delete; }
-  .pm-url-rule-direction { grid-area: direction; }
-  .pm-url-rule-direction svg { transform: rotate(90deg); }
 }
 
-@container pm-settings (max-width: 20rem) {
+@container pm-settings (max-width: 25rem) {
+  .pm-url-rule-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "source remove" "target target";
+  }
+
+  .pm-url-rule-source { grid-area: source; }
+  .pm-url-rule-target { grid-area: target; }
+  .pm-url-rule-row > .pm-icon-del-btn { grid-area: remove; }
+  .pm-url-rule-direction { display: none; }
+}
+
+@container pm-settings (max-width: 21rem) {
   .pm-nav-link-row {
     grid-template-columns: minmax(0, 1fr) auto;
     justify-content: stretch;
@@ -1923,7 +1939,8 @@ button.pm-hub-card:not(:disabled):hover .pm-hub-card-icon {
   min-width: 0;
 }
 
-.pm-settings-section .pm-inline-grid-row > input[type='text'] {
+.pm-settings-section .pm-inline-grid-row > input[type='text'],
+.pm-settings-section .pm-url-rule-field > input[type='text'] {
   width: 100%;
 }
 

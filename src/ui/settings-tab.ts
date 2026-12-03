@@ -301,13 +301,11 @@ export class PostMasterSettingTab extends PluginSettingTab {
       group('tools', '🪄', 'setSecTools', [
         row('🧰', 'setOpenHubRow', 'setOpenHubRowDesc', (setting) => {
           this.bindLegacyNavigation(setting, () => {
-            this.app.setting?.close?.();
             void openModalSafely(new PostMasterHubModal(this.app, plugin));
           });
         }),
         row('📝', 'opLogTitle', 'opLogDesc', (setting) => {
           this.bindLegacyNavigation(setting, () => {
-            this.app.setting?.close?.();
             void openModalSafely(new OperationLogModal(this.app, plugin));
           });
         }),

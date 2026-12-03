@@ -98,6 +98,7 @@ export class Modal {
     this.contentEl = this.modalEl.createDiv({ cls: 'modal-content' });
     this.scope = { register: (_modifiers, key, handler) => { if (key === 'Escape') this.escape = handler; } };
     this.onKeydown = (event) => {
+      if (event.defaultPrevented || $('modals').lastElementChild !== this.containerEl) return;
       if (event.key === 'Escape') {
         event.preventDefault();
         if (this.escape?.(event) !== false) this.close();
@@ -126,7 +127,7 @@ export class Modal {
     document.removeEventListener('keydown', this.onKeydown);
     this.onClose();
     this.containerEl.remove();
-    this.focusBefore?.focus();
+    this.focusBefore?.focus({ preventScroll: true });
   }
   onOpen() {}
   onClose() {}

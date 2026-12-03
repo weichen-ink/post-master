@@ -710,8 +710,9 @@ test('SiteConfigPage auto-fetches remote on open, shows live field diffs, and cl
   assert.equal(reopened.checked, false);
   reopened.checked = true;
   reopened.onchange();
-  assert.equal(settingTab.containerEl.querySelectorAll('input')
-    .find((el) => el.getAttribute('aria-label')?.startsWith('原网址片段')).value, '/raw/');
+  const originalUrlField = settingTab.containerEl.querySelector('label.pm-url-rule-source');
+  assert.equal(originalUrlField.querySelector('.pm-form-label').textContent, '原网址片段');
+  assert.equal(originalUrlField.querySelector('input').value, '/raw/');
 });
 
 test('Hub button state matrix: unconfigured, local-no-path, local-ready (overrides offline GitHub), and copy-link gating', async () => {
