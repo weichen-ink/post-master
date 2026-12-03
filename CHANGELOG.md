@@ -2,6 +2,16 @@
 
 版本号按十进制进位。`1.1.9` 的下一次补丁更新使用 `1.2.0`，`1.9.9` 的下一次补丁更新使用 `2.0.0`。
 
+## 1.2.1 · 2026-12-03
+
+- 统计服务使用独立图标，便于与访客统计分组区分。
+- 每条社交链接使用独立卡片，统一排列图标、名称、网址和操作按钮。
+
+### English summary
+
+- Give the analytics provider its own icon.
+- Group each social link and its controls in a separate card.
+
 ## 1.2.0 · 2026-12-03
 
 - 桌面端设置栏收窄时，字段说明与控件保持并排。

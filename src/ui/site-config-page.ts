@@ -719,7 +719,7 @@ export class SiteConfigPage {
     // 4. Social Links
     const socialBox = section('siteCfgSecSocial', '🔗');
     socialBox.addClass('pm-social-links-section');
-    const socialListEl = socialBox.createDiv({ cls: 'pm-dynamic-list pm-settings-dynamic-list' });
+    const socialListEl = socialBox.createDiv({ cls: 'pm-dynamic-list pm-settings-dynamic-list pm-social-link-list' });
 
     const renderSocialRows = () => {
       socialListEl.empty();
@@ -934,7 +934,7 @@ export class SiteConfigPage {
       }
     };
 
-    row(analyticsBox, '📊', 'siteCfgAnalyticsProvider').addDropdown((select) =>
+    row(analyticsBox, '🎛️', 'siteCfgAnalyticsProvider').addDropdown((select) =>
       select
         .addOption('off', t('siteCfgAnalyticsOff'))
         .addOption('ga', 'Google Analytics (GA4)')

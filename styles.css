@@ -1316,8 +1316,11 @@ button.pm-hub-card:not(:disabled):hover .pm-hub-card-icon {
 }
 
 .pm-social-link-row {
-  grid-template-columns: auto minmax(0, 9rem) minmax(0, 20rem) auto;
-  justify-content: start;
+  grid-template-columns: auto minmax(0, 9rem) minmax(0, 1fr) auto;
+}
+
+.pm-social-link-list {
+  gap: 12px;
 }
 
 .pm-url-rule-row {
@@ -1488,12 +1491,16 @@ button.pm-hub-card:not(:disabled):hover .pm-hub-card-icon {
   }
 }
 
-.pm-featured-card {
+.pm-featured-card,
+.pm-social-link-row {
   min-width: 0;
   padding: 12px;
   border-radius: 10px;
   background: var(--background-primary);
   border: 1px solid var(--background-modifier-border);
+}
+
+.pm-featured-card {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-content: start;

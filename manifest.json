@@ -1,7 +1,7 @@
 {
   "id": "post-master",
   "name": "Post Master",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "minAppVersion": "1.11.4",
   "description": "Free, open-source publishing of your notes and attachments to a digital garden on GitHub, Vercel, or Cloudflare Pages.",
   "author": "Weichen (微尘)",
