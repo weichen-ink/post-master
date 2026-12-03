@@ -2,6 +2,14 @@
 
 版本号按十进制进位。`1.1.9` 的下一次补丁更新使用 `1.2.0`，`1.9.9` 的下一次补丁更新使用 `2.0.0`。
 
+## 1.2.3 · 2026-12-03
+
+- 修复网站精选卡片在重新打开、同步或排序后，已保存的描述显示为空的问题。
+
+### English summary
+
+- Restore saved featured-card descriptions when website settings are reopened, synced, or reordered.
+
 ## 1.2.2 · 2026-12-03
 
 - 顶部导航按链接分卡片，评论服务商使用独立名称和图标。

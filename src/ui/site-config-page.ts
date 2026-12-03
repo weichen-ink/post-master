@@ -800,12 +800,12 @@ export class SiteConfigPage {
           this.onLocalChange();
         };
 
+        const descriptionLabel = t('siteCfgEntryDescPlaceholder');
         const descInput = cardWrap.createEl('textarea', {
           cls: 'pm-form-input pm-featured-card-description',
-          value: en.description,
-          placeholder: t('siteCfgEntryDescPlaceholder'),
-          attr: { 'aria-label': t('siteCfgEntryDescPlaceholder'), rows: '3' },
+          attr: { 'aria-label': descriptionLabel, placeholder: descriptionLabel, rows: '3' },
         });
+        descInput.value = en.description;
         descInput.oninput = () => {
           en.description = descInput.value;
           this.onLocalChange();

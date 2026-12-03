@@ -35,7 +35,7 @@ test('Website settings publish reordered links and cards without changing URL ru
     t: (key) => key,
     syncEngine: {
       getSiteConfigTarget: () => target,
-      readSiteConfig: async () => ({ config, sha: 'original' }),
+      readSiteConfig: async () => ({ config: published ?? config, sha: published ? 'updated' : 'original' }),
       writeSiteConfig: async (value) => { published = value; },
     },
   };
@@ -45,6 +45,8 @@ test('Website settings publish reordered links and cards without changing URL ru
   await new Promise(setImmediate);
 
   const [navList, socialList, entriesList, replacementsList] = content.querySelectorAll('.pm-settings-dynamic-list');
+  const descriptions = () => content.querySelectorAll('textarea.pm-featured-card-description').map((field) => field.value);
+  assert.deepEqual(descriptions(), ['About me', 'My bookshelf']);
   assert.ok(navList.classList.contains('pm-link-card-list'));
   assert.equal(navList.querySelectorAll('.pm-nav-link-row').length, 2);
   const moveButtons = (list) => list.querySelectorAll('.pm-link-move-btn');
@@ -54,6 +56,10 @@ test('Website settings publish reordered links and cards without changing URL ru
   moveButtons(navList)[1].onclick(); // Home down
   moveButtons(socialList)[1].onclick(); // GitHub down
   moveButtons(entriesList)[2].onclick(); // Books up
+  assert.deepEqual(descriptions(), ['My bookshelf', 'About me']);
+  const guideDescription = content.querySelector('textarea.pm-featured-card-description');
+  guideDescription.value = 'My bookshelf\nBooks and reading notes';
+  guideDescription.oninput();
   assert.equal(moveButtons(replacementsList).length, 0);
   assert.equal(replacementsList.querySelectorAll('.pm-icon-del-btn').length, 2);
   assert.equal(replacementsList.querySelector('label.pm-url-rule-source').textContent, 'siteCfgUrlReplaceFrom');
@@ -73,11 +79,20 @@ test('Website settings publish reordered links and cards without changing URL ru
   await new Promise(setImmediate);
   assert.deepEqual(published.navigation.header, [...config.navigation.header].reverse());
   assert.deepEqual(published.social, [{ ...config.social[1], id: 'wechat' }, config.social[0]]);
-  assert.deepEqual(published.entries, [...config.entries].reverse());
+  assert.deepEqual(published.entries, [
+    { ...config.entries[1], description: 'My bookshelf\nBooks and reading notes' },
+    config.entries[0],
+  ]);
+  assert.deepEqual(descriptions(), ['My bookshelf\nBooks and reading notes', 'About me']);
   assert.deepEqual(published.urlReplacements, [
     config.urlReplacements[0], { from: '/public/', to: '/media/' },
   ]);
   page.dispose();
+  const reopened = new SiteConfigPage(content, plugin);
+  reopened.open();
+  await new Promise(setImmediate);
+  assert.deepEqual(descriptions(), ['My bookshelf\nBooks and reading notes', 'About me']);
+  reopened.dispose();
 });
 
 test('Compiled main.js loads on Mobile (zero Node fs/path requires), navigates Hub -> Stats/Settings, and handles Share prompt', async () => {

@@ -173,8 +173,12 @@ export class MockElement {
       this.setAttribute('href', info.href);
     }
     if (info.type !== undefined) this.type = String(info.type);
-    if (info.value !== undefined) this.value = String(info.value);
-    if (info.placeholder !== undefined) this.placeholder = String(info.placeholder);
+    if (info.value !== undefined && ['INPUT', 'SELECT', 'OPTION'].includes(this.tagName)) {
+      this.value = String(info.value);
+    }
+    if (info.placeholder !== undefined && this.tagName === 'INPUT') {
+      this.placeholder = String(info.placeholder);
+    }
     if (info.title !== undefined) this.setAttribute('title', info.title);
     if (info.attr) {
       for (const [k, v] of Object.entries(info.attr)) {
